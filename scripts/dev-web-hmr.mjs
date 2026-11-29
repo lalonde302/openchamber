@@ -131,6 +131,8 @@ const api = run(
     // Dev backends share the relay identity with the production instance; never
     // let them capture the machine's relay host on their own.
     OPENCHAMBER_RELAY_HOST: process.env.OPENCHAMBER_RELAY_HOST || 'off',
+    // Don't serve static files from a built/installed app in dev; let Vite handle UI
+    OPENCHAMBER_DIST_DIR: path.join(os.tmpdir(), 'openchamber-dev-dist-empty-' + Date.now()),
   },
 );
 const vite = run(

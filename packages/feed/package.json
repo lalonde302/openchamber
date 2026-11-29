@@ -1,0 +1,23 @@
+{
+  "name": "@openchamber/feed",
+  "version": "2.3.2",
+  "private": true,
+  "type": "module",
+  "description": "The OpenChamber feed: cards over your own work, served as a second web entry.",
+  "scripts": {
+    "type-check": "tsc -b",
+    "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives server ui",
+    "test": "vitest run server && node ../../scripts/run-isolated-tests.mjs ui"
+  },
+  "dependencies": {
+    "@openchamber/ui": "workspace:*",
+    "@opencode/client": "2.0.28",
+    "express": "^5.1.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "happy-dom": "18.0.1",
+    "vitest": "^4.1.4"
+  }
+}

@@ -1289,6 +1289,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.layoutAnimationsInfo': 'Pasek boczny, panele wokół czatu i karta stanu pracy przesuwają się przy otwieraniu i zamykaniu. Wyłącz, aby pokazywały się i znikały od razu.',
   'settings.openchamber.visual.field.openLinksInBrowserPanel': 'Otwieraj linki we wbudowanej przeglądarce',
   'settings.openchamber.visual.field.openLinksInBrowserPanelInfo': 'Linki w czacie otwierają się w karcie przeglądarki obok czatu. Cmd+kliknięcie lub Ctrl+kliknięcie otwiera je w domyślnej przeglądarce.',
+  'settings.openchamber.visual.field.browserBackdrop': 'Przeglądarka za czatem',
+  'settings.openchamber.visual.field.browserBackdropInfo': 'Trzymaj aktywną kartę przeglądarki za czatem. Czat pozostaje półprzezroczysty i można go ukryć, aby w pełni korzystać ze strony.',
   'settings.openchamber.visual.field.openTrackerLinksOnBoard': 'Otwieraj issues i pull requesty w OpenChamber',
   'settings.openchamber.visual.field.openTrackerLinksOnBoardInfo': 'Linki do issues, pull i merge requestów z GitHuba i GitLaba oraz do zadań Linear otwierają się na tablicy Issues i PR-y, gdy ich projekt jest tu otwarty. Cmd+kliknięcie lub Ctrl+kliknięcie otwiera sam link.',
   'settings.openchamber.visual.field.fileTreeSide': 'Strona drzewa plików',

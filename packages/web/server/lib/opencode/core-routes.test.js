@@ -65,6 +65,38 @@ describe('core-routes', () => {
     expect(requireAuth).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the self-authenticated Supabase video webhook past the UI session guard', async () => {
+    const app = express();
+    const requireAuth = vi.fn((_req, res) => res.status(401).json({ error: 'Unauthorized' }));
+    registerAuthAndAccessRoutes(app, {
+      express,
+      tunnelAuthController: {
+        classifyRequestScope: () => 'local',
+        requireTunnelSession: vi.fn(),
+        getTunnelSessionFromRequest: vi.fn(),
+        clearTunnelSessionCookie: vi.fn(),
+        exchangeBootstrapToken: vi.fn(),
+      },
+      uiAuthController: {
+        requireAuth,
+        handleSessionStatus: vi.fn(), handleSessionCreate: vi.fn(), handlePasskeyStatus: vi.fn(),
+        handlePasskeyAuthenticationOptions: vi.fn(), handlePasskeyAuthenticationVerify: vi.fn(),
+        handlePasskeyRegistrationOptions: vi.fn(), handlePasskeyRegistrationVerify: vi.fn(),
+        handlePasskeyList: vi.fn(), handlePasskeyRevoke: vi.fn(), handleResetAuth: vi.fn(),
+      },
+      readSettingsFromDiskMigrated: vi.fn(async () => ({})),
+      normalizeTunnelSessionTtlMs: vi.fn(),
+    });
+    app.post('/api/feed/supabase-video', (_req, res) => res.json({ reached: true }));
+    app.post('/api/feed/ideas', (_req, res) => res.json({ reached: true }));
+
+    await request(app).post('/api/feed/supabase-video').send({}).expect(200, { reached: true });
+    expect(requireAuth).not.toHaveBeenCalled();
+
+    await request(app).post('/api/feed/ideas').send({}).expect(401);
+    expect(requireAuth).toHaveBeenCalledTimes(1);
+  });
+
   it('should require UI auth before /api/system/shutdown when auth is configured', async () => {
     const app = express();
     const dependencies = {
@@ -654,6 +686,10 @@ describe('core-routes', () => {
 });
 
 describe('client auth routes', () => {
+  afterEach(() => {
+    delete process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN;
+  });
+
   const createDependencies = (options = {}) => {
     const clients = [];
     const requireAuth = vi.fn((_req, _res, next) => next());
@@ -893,6 +929,119 @@ describe('client auth routes', () => {
     expect(created.body.client.label).toBe('Mobile');
   });
 
+  const tunnelDependencies = (options = {}) => {
+    const dependencies = createDependencies(options);
+    dependencies.tunnelAuthController.classifyRequestScope = () => 'tunnel';
+    dependencies.tunnelAuthController.getTunnelSessionFromRequest = vi.fn(() => null);
+    dependencies.tunnelAuthController.clearTunnelSessionCookie = vi.fn();
+    dependencies.tunnelAuthController.requireTunnelSession = vi.fn((_req, res) => {
+      res.status(401).json({ error: 'Tunnel auth required', tunnelLocked: true });
+    });
+    return dependencies;
+  };
+
+  it('keeps the connect-link gate on a public origin when password login is off', async () => {
+    const app = express();
+    const dependencies = tunnelDependencies();
+    dependencies.uiAuthController.handleSessionStatus = vi.fn((_req, res) => res.json({ authenticated: true }));
+    dependencies.uiAuthController.handleSessionCreate = vi.fn((_req, res) => res.json({ authenticated: true }));
+    registerAuthAndAccessRoutes(app, dependencies);
+
+    const status = await request(app).get('/auth/session');
+    expect(status.status).toBe(401);
+    expect(status.body).toEqual({ authenticated: false, locked: true, tunnelLocked: true });
+    expect(dependencies.uiAuthController.handleSessionStatus).not.toHaveBeenCalled();
+
+    const login = await request(app).post('/auth/session').send({ password: 'pw' });
+    expect(login.status).toBe(403);
+    expect(login.body).toEqual({ error: 'Password login is disabled for tunnel scope', tunnelLocked: true });
+    expect(dependencies.uiAuthController.handleSessionCreate).not.toHaveBeenCalled();
+  });
+
+  it('uses the UI session status on a public origin when password login is on', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = '1';
+    const app = express();
+    const dependencies = tunnelDependencies();
+    dependencies.uiAuthController.handleSessionStatus = vi.fn((_req, res) => {
+      res.status(401).json({ authenticated: false, locked: true });
+    });
+    registerAuthAndAccessRoutes(app, dependencies);
+
+    await request(app).get('/auth/session').expect(401, { authenticated: false, locked: true });
+    expect(dependencies.uiAuthController.handleSessionStatus).toHaveBeenCalledTimes(1);
+    expect(dependencies.tunnelAuthController.clearTunnelSessionCookie).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts the UI password on a public origin when password login is on', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = 'true';
+    const app = express();
+    const dependencies = tunnelDependencies();
+    dependencies.uiAuthController.handleSessionCreate = vi.fn((_req, res) => res.json({ authenticated: true }));
+    registerAuthAndAccessRoutes(app, dependencies);
+
+    await request(app).post('/auth/session').send({ password: 'pw' }).expect(200, { authenticated: true });
+    expect(dependencies.uiAuthController.handleSessionCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts the UI password for an unknown-public origin when password login is on', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = '1';
+    const app = express();
+    const dependencies = tunnelDependencies();
+    dependencies.tunnelAuthController.classifyRequestScope = () => 'unknown-public';
+    dependencies.uiAuthController.handleSessionCreate = vi.fn((_req, res) => res.json({ authenticated: true }));
+    registerAuthAndAccessRoutes(app, dependencies);
+
+    await request(app).post('/auth/session').send({ password: 'pw' }).expect(200, { authenticated: true });
+    expect(dependencies.uiAuthController.handleSessionCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('authenticates feed API calls with a UI session on a public origin', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = '1';
+    const app = express();
+    const dependencies = tunnelDependencies({
+      resolveAuthContext: vi.fn(async () => null),
+    });
+    dependencies.testHooks.requireAuth.mockImplementation((_req, _res, next) => next());
+    registerAuthAndAccessRoutes(app, dependencies);
+    app.get('/api/feed/cards', (_req, res) => res.json({ cards: [] }));
+
+    await request(app).get('/api/feed/cards').expect(200, { cards: [] });
+    expect(dependencies.testHooks.requireAuth).toHaveBeenCalledTimes(1);
+    expect(dependencies.tunnelAuthController.requireTunnelSession).not.toHaveBeenCalled();
+  });
+
+  it('still accepts an existing tunnel session when password login is on', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = '1';
+    const app = express();
+    const dependencies = tunnelDependencies();
+    dependencies.tunnelAuthController.getTunnelSessionFromRequest = vi.fn(() => ({ sessionId: 'tunnel-1' }));
+    dependencies.uiAuthController.handleSessionStatus = vi.fn((_req, res) => res.status(401).json({ locked: true }));
+    dependencies.testHooks.requireAuth.mockImplementation((_req, res) => res.status(401).json({ locked: true }));
+    registerAuthAndAccessRoutes(app, dependencies);
+    app.get('/api/feed/cards', (_req, res) => res.json({ cards: [] }));
+
+    await request(app).get('/auth/session').expect(200, { authenticated: true, scope: 'tunnel' });
+    await request(app).get('/api/feed/cards').expect(200, { cards: [] });
+    expect(dependencies.uiAuthController.handleSessionStatus).not.toHaveBeenCalled();
+    expect(dependencies.testHooks.requireAuth).not.toHaveBeenCalled();
+    expect(dependencies.tunnelAuthController.requireTunnelSession).not.toHaveBeenCalled();
+  });
+
+  it('still accepts a paired client token on a public origin when password login is on', async () => {
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN = '1';
+    const app = express();
+    const dependencies = tunnelDependencies({
+      resolveAuthContext: vi.fn(async () => ({ type: 'client', clientId: 'client-1' })),
+    });
+    dependencies.testHooks.requireAuth.mockImplementation((_req, res) => res.status(401).json({ locked: true }));
+    registerAuthAndAccessRoutes(app, dependencies);
+    app.get('/api/feed/cards', (_req, res) => res.json({ cards: [] }));
+
+    await request(app).get('/api/feed/cards').expect(200, { cards: [] });
+    expect(dependencies.testHooks.requireAuth).not.toHaveBeenCalled();
+    expect(dependencies.tunnelAuthController.requireTunnelSession).not.toHaveBeenCalled();
+  });
+
   it('requires UI-session auth for passkey registration management routes', async () => {
     const app = express();
     const dependencies = createDependencies();
@@ -903,6 +1052,47 @@ describe('client auth routes', () => {
 
     expect(dependencies.testHooks.requireSessionAuth).toHaveBeenCalledTimes(2);
     expect(dependencies.testHooks.requireAuth).not.toHaveBeenCalled();
+  });
+
+  it('accepts a paired client token on a tunneled API request', async () => {
+    const app = express();
+    const dependencies = createDependencies({
+      resolveAuthContext: vi.fn(async () => ({ type: 'client', clientId: 'client-1' })),
+    });
+    dependencies.tunnelAuthController.classifyRequestScope = () => 'tunnel';
+    dependencies.tunnelAuthController.requireTunnelSession = vi.fn((_req, res) => {
+      res.status(401).json({ error: 'Tunnel auth required' });
+    });
+
+    registerAuthAndAccessRoutes(app, dependencies);
+    app.get('/api/feed/cards', (_req, res) => res.json({ cards: [] }));
+
+    await request(app)
+      .get('/api/feed/cards')
+      .set('Authorization', 'Bearer oc_client_secret')
+      .expect(200, { cards: [] });
+
+    expect(dependencies.testHooks.resolveAuthContext).toHaveBeenCalledWith(
+      expect.anything(), expect.anything(), { allowClientAuth: true, allowUrlToken: false },
+    );
+    expect(dependencies.tunnelAuthController.requireTunnelSession).not.toHaveBeenCalled();
+  });
+
+  it('still requires a tunnel session when no client token is present', async () => {
+    const app = express();
+    const dependencies = createDependencies({
+      resolveAuthContext: vi.fn(async () => null),
+    });
+    dependencies.tunnelAuthController.classifyRequestScope = () => 'tunnel';
+    dependencies.tunnelAuthController.requireTunnelSession = vi.fn((_req, res) => {
+      res.status(401).json({ error: 'Tunnel auth required' });
+    });
+
+    registerAuthAndAccessRoutes(app, dependencies);
+    app.get('/api/feed/cards', (_req, res) => res.json({ cards: [] }));
+
+    await request(app).get('/api/feed/cards').expect(401, { error: 'Tunnel auth required' });
+    expect(dependencies.tunnelAuthController.requireTunnelSession).toHaveBeenCalledTimes(1);
   });
 
   it('treats private LAN hosts as local even when a tunnel is active', async () => {

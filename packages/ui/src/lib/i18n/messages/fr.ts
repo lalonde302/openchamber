@@ -12,6 +12,7 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
@@ -139,6 +140,7 @@ export const dict = {
   ...webSearchI18n.fr,
   ...isolatedSpacesI18n.fr,
   ...sourceBoardI18n.fr,
+  ...feedI18n.fr,
   ...projectActionsI18n.fr,
   ...environmentI18n.fr,
   ...providersI18n.fr,
@@ -3792,4 +3794,6 @@ export const dict = {
   'sessions.scheduledTasks.dialog.toast.alreadyRunning': 'Cette tâche a déjà une exécution en cours',
   'sessions.scheduledTasks.dialog.toast.alreadyQueued': 'Cette tâche attend déjà dans la file et s’exécutera dès qu’une place se libère',
   'chat.modelControls.agentFavoriteAdd': 'Ajouter aux favoris. Avec des favoris, Tab ne passe que par eux',
+  'chat.browserBackdrop.hideHistory': 'Masquer l’historique',
+  'chat.browserBackdrop.showHistory': 'Afficher l’historique',
 } as const;

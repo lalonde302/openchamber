@@ -42,6 +42,9 @@ SECURITY_HARDENING_IMPLEMENTATION_PLAN.md
 
 # Build outputs
 packages/web/server/built-in-extensions/
+packages/feed-desktop/dist-bundle/
+packages/feed-desktop/dist-package/
+packages/feed-desktop/resources/feed-dist/
 packages/web/server/built-in-extensions.previous-*/
 packages/web/server/.builtin-build-*/
 build/
@@ -83,3 +86,8 @@ artifacts/
 # TypeScript build-mode caches: UI declarations for project references
 packages/ui/.tsbuild/
 *.tsbuildinfo
+
+# Built feed server staged into web (source lives in packages/feed)
+packages/web/server/feed-generated/
+packages/web/server/feed-generated.previous-*/
+packages/web/server/.feed-build-*/

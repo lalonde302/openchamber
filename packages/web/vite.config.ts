@@ -89,6 +89,7 @@ export default defineConfig({
     alias: [
       { find: '@openchamber/sdk/schemas', replacement: path.resolve(__dirname, '../sdk/src/schemas.ts') },
       { find: '@openchamber/sdk', replacement: path.resolve(__dirname, '../sdk/src/index.ts') },
+      { find: '@openchamber/feed', replacement: path.resolve(__dirname, '../feed') },
       { find: '@openchamber/ui', replacement: path.resolve(__dirname, '../ui/src') },
       { find: '@web', replacement: path.resolve(__dirname, './src') },
       { find: '@', replacement: path.resolve(__dirname, '../ui/src') },
@@ -107,6 +108,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    allowedHosts: [
+      'replace-contrast-transparent-declared.trycloudflare.com',
+      '.trycloudflare.com',
+    ],
     proxy: {
       '/auth': {
         target: `http://127.0.0.1:${process.env.OPENCHAMBER_PORT || 3001}`,
@@ -136,6 +141,8 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         mobile: path.resolve(__dirname, 'mobile.html'),
         miniChat: path.resolve(__dirname, 'mini-chat.html'),
+        feed: path.resolve(__dirname, 'feed.html'),
+        feedDesktop: path.resolve(__dirname, 'feed-desktop.html'),
       },
       external: ['node:child_process', 'node:fs', 'node:path', 'node:url'],
       output: {

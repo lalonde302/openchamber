@@ -11,6 +11,7 @@ import path from 'node:path';
 import { OpenCode } from '@opencode/client';
 
 import { asNonEmptyString, isPlainObject } from './guards.js';
+import { normalizeSelection, selectionForPrompt } from './selection.js';
 
 import {
   answerSnapshotFor,
@@ -47,10 +48,16 @@ import {
   AUTHORED_MAX_OUTPUT_TOKENS,
   AUTHORED_RESPONSE_SCHEMA,
   AUTHORED_TITLE_CHAR_LIMIT,
+  CARD_PROJECT_RESPONSE_SCHEMA,
+  CARD_SELECTION_RESPONSE_SCHEMA,
   buildAnswerPrompt,
   buildAnswerSystemPrompt,
   buildAuthoredCardPrompt,
   buildAuthoredCardSystemPrompt,
+  buildCardProjectPrompt,
+  buildCardProjectSystemPrompt,
+  buildCardSelectionPrompt,
+  buildCardSelectionSystemPrompt,
   buildIdeasPrompt,
   buildIdeasSystemPrompt,
   buildThreadsPrompt,
@@ -90,6 +97,11 @@ const SESSION_PAGE_SIZE = 100;
 const MAX_SESSION_PAGES = 10;
 const MESSAGE_CONTEXT_PAGE_SIZE = 25;
 const THREAD_CACHE_LIMIT = 200;
+// The setup prompts read bounded catalogues: a few good choices beat a dump.
+const CARD_PROJECT_LIMIT = 12;
+const CARD_MODEL_LIMIT = 24;
+const CARD_AGENT_LIMIT = 12;
+const CARD_DECISION_MAX_OUTPUT_TOKENS = 220;
 
 /** A failure the routes translate into a status and a JSON body. */
 class FeedError extends Error {
@@ -140,6 +152,10 @@ export function createFeedRuntime({
   ideaStore = null,
   answerStore = null,
   delegatedStore = null,
+  selectionFeedbackStore = null,
+  listConfiguredProjects = null,
+  getDefaultDirectory = null,
+  emitSessionCreatedEvent = null,
   readPendingRequests = null,
   supabaseVideo = null,
   now = () => Date.now(),
@@ -1599,11 +1615,198 @@ export function createFeedRuntime({
     };
   };
 
+  const defaultDirectory = () => asNonEmptyString(getDefaultDirectory?.()) ?? '';
+
+  /** The configured projects the card setup prompt may choose from. */
+  const cardProjectChoices = async () => {
+    if (!listConfiguredProjects) return [];
+    try {
+      const projects = await listConfiguredProjects();
+      return (Array.isArray(projects) ? projects : [])
+        .map((project) => ({
+          id: asNonEmptyString(project?.id) ?? '',
+          directory: asNonEmptyString(project?.path) ?? '',
+          label: asNonEmptyString(project?.label) ?? '',
+        }))
+        .filter((project) => project.id && project.directory)
+        .slice(0, CARD_PROJECT_LIMIT);
+    } catch (error) {
+      console.warn('[feed] card project list failed:', error?.message ?? error);
+      return [];
+    }
+  };
+
+  /** Feedback is a hint, never an authority: unreadable history is no history. */
+  const cardFeedbackLines = async () => {
+    if (!selectionFeedbackStore?.recent) return [];
+    try {
+      const recent = await selectionFeedbackStore.recent();
+      return (Array.isArray(recent) ? recent : []).map((entry) => ({
+        kept: entry.kept === true,
+        note: asNonEmptyString(entry.note) ?? '',
+        selection: selectionForPrompt(entry.selection),
+      }));
+    } catch (error) {
+      console.warn('[feed] card feedback read failed:', error?.message ?? error);
+      return [];
+    }
+  };
+
+  const decideCardProject = async ({ context, cardId, projects, feedback }) => {
+    if (projects.length === 0) return null;
+    try {
+      const { generateSmallModelText } = await getSmallModelService();
+      const result = await recordModelCall({
+        store: feedStore,
+        kind: 'card-project',
+        groupId: cardId,
+        cardId,
+        label: clip(context, 120),
+        now,
+      }, (onRequest) => generateSmallModelText({
+        system: buildCardProjectSystemPrompt(),
+        prompt: buildCardProjectPrompt({ context, projects, feedback }),
+        responseSchema: CARD_PROJECT_RESPONSE_SCHEMA,
+        maxOutputTokens: CARD_DECISION_MAX_OUTPUT_TOKENS,
+        onRequest,
+      }));
+      let parsed = null;
+      try { parsed = JSON.parse(String(result?.text ?? '')); } catch { parsed = null; }
+      const id = asNonEmptyString(parsed?.projectId) ?? '';
+      return projects.find((project) => project.id === id) ?? null;
+    } catch (error) {
+      // A bad decision is no decision: OpenCode's own default directory wins.
+      console.warn('[feed] card project decision failed:', error?.message ?? error);
+      return null;
+    }
+  };
+
+  const cardCatalogues = async (directory) => {
+    const client = createClient(directory || null);
+    const catalogueRows = async (list) => {
+      try {
+        const response = await list?.();
+        return Array.isArray(response?.data) ? response.data : [];
+      } catch {
+        return [];
+      }
+    };
+    const [modelRows, agentRows] = await Promise.all([
+      catalogueRows(() => client.model?.list()),
+      catalogueRows(() => client.agent?.list()),
+    ]);
+    const models = modelRows
+      .map((row) => ({
+        providerID: asNonEmptyString(row?.providerID) ?? '',
+        id: asNonEmptyString(row?.id) ?? '',
+        label: asNonEmptyString(row?.name) ?? asNonEmptyString(row?.id) ?? '',
+      }))
+      .filter((model) => model.providerID && model.id)
+      .slice(0, CARD_MODEL_LIMIT);
+    const agents = agentRows
+      .map((row) => ({
+        id: asNonEmptyString(row?.id) ?? '',
+        name: asNonEmptyString(row?.name) ?? '',
+      }))
+      .filter((agent) => agent.id)
+      .slice(0, CARD_AGENT_LIMIT);
+    return { models, agents };
+  };
+
+  const decideCardSelection = async ({ context, cardId, project, directory, feedback }) => {
+    const { models, agents } = await cardCatalogues(directory);
+    const chosen = { projectId: project?.id ?? '', directory, projectLabel: project?.label ?? '', model: null, agent: null };
+    if (models.length === 0 && agents.length === 0) return normalizeSelection(chosen);
+    try {
+      const { generateSmallModelText } = await getSmallModelService();
+      const result = await recordModelCall({
+        store: feedStore,
+        kind: 'card-selection',
+        groupId: cardId,
+        cardId,
+        label: clip(context, 120),
+        now,
+      }, (onRequest) => generateSmallModelText({
+        system: buildCardSelectionSystemPrompt(),
+        prompt: buildCardSelectionPrompt({ context, models, agents, feedback }),
+        responseSchema: CARD_SELECTION_RESPONSE_SCHEMA,
+        maxOutputTokens: CARD_DECISION_MAX_OUTPUT_TOKENS,
+        directory: directory || undefined,
+        onRequest,
+      }));
+      let parsed = null;
+      try { parsed = JSON.parse(String(result?.text ?? '')); } catch { parsed = null; }
+      const providerID = asNonEmptyString(parsed?.modelProviderID) ?? '';
+      const modelID = asNonEmptyString(parsed?.modelID) ?? '';
+      const agentID = asNonEmptyString(parsed?.agent) ?? '';
+      const model = models.find((item) => item.providerID === providerID && item.id === modelID) ?? null;
+      const agent = agents.find((item) => item.id === agentID) ?? null;
+      return normalizeSelection({
+        ...chosen,
+        model: model ? { providerID: model.providerID, id: model.id, label: model.label } : null,
+        agent,
+      });
+    } catch (error) {
+      // Invalid choices and failed calls both leave OpenCode's defaults in place.
+      console.warn('[feed] card selection decision failed:', error?.message ?? error);
+      return normalizeSelection(chosen);
+    }
+  };
+
+  const removeCardSession = async (client, sessionId) => {
+    try {
+      if (client?.session?.remove) await client.session.remove({ sessionID: sessionId });
+    } catch {
+      // Cleanup is best effort; the card creation still reports its own failure.
+    }
+  };
+
+  /** A session belongs to the card only once the first prompt was accepted. */
+  const startCardSession = async ({ cardId, title, context, selection }) => {
+    const directory = selection?.directory ?? '';
+    const client = createClient(directory || null);
+    const createInput = {
+      metadata: { openchamber: { kind: 'feed-card', cardId, selection } },
+    };
+    if (title) createInput.title = title;
+    if (directory) createInput.location = { directory };
+    if (selection?.model?.providerID && selection.model.id) {
+      createInput.model = { providerID: selection.model.providerID, id: selection.model.id };
+    }
+    if (selection?.agent?.id) createInput.agent = selection.agent.id;
+    const created = await client.session.create(createInput);
+    const sessionId = asNonEmptyString(created?.id);
+    if (!sessionId) throw new Error('failed to create session');
+    const createdAt = now();
+    try {
+      await client.session.prompt({ sessionID: sessionId, text: context });
+    } catch (error) {
+      await removeCardSession(client, sessionId);
+      throw error;
+    }
+    return { client, sessionId, title, directory, selection, createdAt };
+  };
+
+  /** Announce the session only once its card is stored and cannot be rolled back. */
+  const announceCardSession = (started) => {
+    try {
+      emitSessionCreatedEvent?.({
+        sessionID: started.sessionId,
+        directory: started.directory || null,
+        createdAt: started.createdAt,
+        title: started.title,
+        promptDispatched: false,
+        projectID: started.selection?.projectId || undefined,
+      });
+    } catch (error) {
+      console.warn('[feed] card session event failed:', error?.message ?? error);
+    }
+  };
+
   /**
-   * One card from the note the reader typed. The note is the whole brief: no
-   * session, project, or feed card is read, and there is no gate call. The
-   * card is stored as a standalone record, so comments and the
-   * record lifecycle are the ones the feed already owns.
+   * One card from the note the reader typed. The note is the whole brief. The
+   * Small Model decides whether it asks for work; only then do the setup
+   * decisions read it and the note become a session's first message.
    */
   const createCard = async (contextInput) => {
     if (!delegatedStore) {
@@ -1661,21 +1864,56 @@ export function createFeedRuntime({
       throw new FeedError(502, 'the card came back unreadable', 'feed-generation-failed');
     }
 
-    const added = await delegatedStore.add({
+    // A missing answer is no mandate to start work. A card-only note still
+    // gets written; nothing behind it reaches a session or a setup picker.
+    const startSession = parsed.startSession === true;
+    let started = null;
+    let selection = null;
+    let directory = '';
+    if (startSession) {
+      const feedback = await cardFeedbackLines();
+      const projects = await cardProjectChoices();
+      const project = await decideCardProject({ context, cardId, projects, feedback });
+      directory = project?.directory ?? defaultDirectory();
+      selection = await decideCardSelection({
+        context,
+        cardId,
+        project,
+        directory,
+        feedback,
+      });
+      started = await startCardSession({ cardId, title, context, selection });
+    }
+
+    const cardData = {
       id: cardId,
       fingerprint,
       labelKey: 'feed.authored.kicker',
+      askable: Boolean(started),
       title,
       body,
-      directoryLabel: '',
-      sources: [],
       createdAt,
       updatedAt: createdAt,
       lastSignalAt: createdAt,
-    });
+    };
+    if (started) {
+      cardData.directoryLabel = selection?.projectLabel || directoryLabel(directory);
+      cardData.sources = [{ id: started.sessionId, title }];
+      cardData.selection = selection;
+    }
+
+    let added;
+    try {
+      added = await delegatedStore.add(cardData);
+    } catch (error) {
+      if (started) await removeCardSession(started.client, started.sessionId);
+      throw error;
+    }
     if (!added?.ok) {
+      if (started) await removeCardSession(started.client, started.sessionId);
       throw new FeedError(500, 'the card could not be stored', 'feed-generation-failed');
     }
+    if (started) announceCardSession(started);
 
     const snapshot = delegatedSnapshotFor({ card: added.card });
     const wireCard = cardFor({ card: snapshot, posts: [], commentCount: 0 });
@@ -1701,6 +1939,47 @@ export function createFeedRuntime({
       cards: page.cards,
       nextCursor: page.nextCursor,
     };
+  };
+
+  /** Pickers for a correction: projects, plus the catalogues for one project. */
+  const selectionOptions = async ({ projectId } = {}) => {
+    const projects = await cardProjectChoices();
+    const match = projects.find((project) => project.id === (asNonEmptyString(projectId) ?? ''));
+    const directory = match?.directory ?? defaultDirectory();
+    const { models, agents } = await cardCatalogues(directory);
+    return {
+      projects,
+      models,
+      agents,
+      selection: normalizeSelection({
+        projectId: match?.id ?? '',
+        directory,
+        projectLabel: match?.label ?? '',
+      }),
+    };
+  };
+
+  /** A Keep or Change answer affects later cards, never the running session. */
+  const recordSelectionFeedback = async (cardId, bodyInput) => {
+    if (!selectionFeedbackStore?.record) {
+      throw new FeedError(503, 'selection feedback is unavailable', 'feed-store-unavailable');
+    }
+    const entry = await requireCard(cardId);
+    if (entry.card.labelKey !== 'feed.authored.kicker') {
+      throw new FeedError(404, 'this card does not support selection feedback', 'unsupported-card-action');
+    }
+    const selection = normalizeSelection(bodyInput?.selection) ?? entry.card.selection;
+    if (!selection) {
+      throw new FeedError(400, 'a setup choice is required', 'feed-invalid-selection');
+    }
+    const feedback = await selectionFeedbackStore.record({
+      cardId,
+      note: entry.card.body ?? '',
+      kept: bodyInput?.kept === true,
+      selection,
+    });
+    if (!feedback) throw new FeedError(400, 'a setup choice is required', 'feed-invalid-selection');
+    return { ok: true, feedback };
   };
 
   const getCards = async () => ({ cards: writeCardList(await composeSnapshots()) });
@@ -1734,6 +2013,8 @@ export function createFeedRuntime({
     getSupabaseVideoAsset,
     getCardsPage,
     createCard,
+    selectionOptions,
+    recordSelectionFeedback,
     generateUpdate: (cardId, options) => runOnce(updateInflight, cardId, async () => {
       await requireWorkCard(await requireCard(cardId));
       return runUpdateGeneration(cardId, options);

@@ -12,6 +12,7 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
@@ -3760,6 +3761,7 @@ export const dict = {
   ...webSearchI18n.ar,
   ...isolatedSpacesI18n.ar,
   ...sourceBoardI18n.ar,
+  ...feedI18n.ar,
   ...projectActionsI18n.ar,
   ...environmentI18n.ar,
   ...providersI18n.ar,
@@ -3773,6 +3775,8 @@ export const dict = {
   'settings.openchamber.visual.field.layoutAnimationsInfo': 'ينزلق الشريط الجانبي واللوحات حول المحادثة وبطاقة حالة العمل عند فتحها وإغلاقها. أوقف هذا الخيار لإظهارها وإخفائها فورًا.',
   'settings.openchamber.visual.field.openLinksInBrowserPanel': 'فتح الروابط في المتصفح المدمج',
   'settings.openchamber.visual.field.openLinksInBrowserPanelInfo': 'تُفتح الروابط في المحادثة في علامة تبويب متصفح بجوار المحادثة. يفتحها Cmd+نقر أو Ctrl+نقر في متصفحك الافتراضي.',
+  'settings.openchamber.visual.field.browserBackdrop': 'المتصفح خلف الدردشة',
+  'settings.openchamber.visual.field.browserBackdropInfo': 'أبقِ علامة تبويب المتصفح النشطة خلف الدردشة. تظل الدردشة شبه شفافة ويمكن إخفاؤها لتصبح الصفحة قابلة للاستخدام بالكامل.',
   'settings.openchamber.visual.field.openTrackerLinksOnBoard': 'فتح المشكلات وطلبات السحب في OpenChamber',
   'settings.openchamber.visual.field.openTrackerLinksOnBoardInfo': 'تُفتح روابط مشكلات GitHub وGitLab وطلبات السحب والدمج ومشكلات Linear في لوحة المشكلات وطلبات السحب عندما يكون مشروعها مفتوحًا هنا. يفتح Cmd+نقر أو Ctrl+نقر الرابط نفسه.',
   'settings.openchamber.visual.field.fileTreeSide': 'جانب شجرة الملفات',
@@ -3815,4 +3819,6 @@ export const dict = {
   'diffView.whitespace.shown': 'تغييرات المسافات ظاهرة',
   'session.newWorktree.trust.skip': 'تخطٍّ',
   'chat.revertPopover.toast.restoreFailed': 'تعذّرت استعادة الرسائل المتراجع عنها',
+  'chat.browserBackdrop.hideHistory': 'إخفاء السجل',
+  'chat.browserBackdrop.showHistory': 'إظهار السجل',
 } as const;

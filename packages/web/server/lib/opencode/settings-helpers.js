@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 
 import { isAgentMemoryFeatureAvailable } from '../agent-memory/feature-flag.js';
 import { isPermissionMode } from '../permission-auto-accept/modes.js';
+import { isBoolean } from '../shared/guards.js';
 import { idleStopSchema } from '../spaces/idle-stop.js';
 import { sshHostSchema } from '../spaces/places/ssh-host.js';
 
@@ -514,6 +515,9 @@ export const createSettingsHelpers = (dependencies) => {
     }
     if (typeof candidate.sessionSuggestionEnabled === 'boolean') {
       result.sessionSuggestionEnabled = candidate.sessionSuggestionEnabled;
+    }
+    if (isBoolean(candidate.feedDelegatorEnabled)) {
+      result.feedDelegatorEnabled = candidate.feedDelegatorEnabled;
     }
     if (typeof candidate.sessionWorkEnabled === 'boolean') {
       result.sessionWorkEnabled = candidate.sessionWorkEnabled;

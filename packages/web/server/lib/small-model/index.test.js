@@ -223,6 +223,22 @@ describe('generateSmallModelText', () => {
     expect(lastGenerate().body.prompt).toBe('you are terse\n\nthe task');
   });
 
+  it('hands the exact joined prompt to onRequest before sending it', async () => {
+    state.generate = () => ({ text: '{"ok":true}' });
+    const seen = [];
+    await generateSmallModelText({
+      prompt: 'the task',
+      system: 'you are terse',
+      responseSchema: { type: 'object' },
+      directory: '/proj',
+      onRequest: (text) => seen.push(text),
+    });
+
+    // The hook receives the same text the request carries, schema instruction
+    // included, so a failed call can be read back with nothing missing.
+    expect(seen).toEqual([lastGenerate().body.prompt]);
+  });
+
   it('honours an explicit request model', async () => {
     const result = await generateSmallModelText({ prompt: 'hi', model: 'openai/gpt-5.6-luna', directory: '/proj' });
 

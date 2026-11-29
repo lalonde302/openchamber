@@ -88,9 +88,14 @@ keep the full height). The chat is always the centre and cannot move.
   in its new zone, in every project; one that was not is opened by the drop.
 - Keep-alive surfaces mount once in `ContextSurfacePanes` and are portalled
   into the body of their zone (`MovablePane`), so a move keeps the editor's
-  unsaved text and undo, the terminal session and the walkthrough's place. An
-  Electron webview reloads whenever its element moves, so a browser tab
-  reloads when its surface moves to another zone; nothing else moves it.
+  unsaved text and undo, the terminal session and the walkthrough's place. A
+  browser tab also moves into the backdrop host behind the chat (`zoneHosts`
+  `backdrop`) when the browser-behind-chat preference is on and that tab is the
+  active browser tab on screen, and moves back when the preference or the tab's
+  activity changes. Its zone collapses while the surface is behind the chat, so
+  it does not sit empty beside it. An Electron webview reloads whenever its
+  element moves, so a browser tab reloads when its surface moves to another zone
+  or the backdrop; nothing else moves it.
 - In a narrow window the chat keeps 400 px: a side zone that opens without
   room folds the session sidebar, then closes the other side zone, and both
   come back when it closes (`ZoneFitArbiter`, `lib/workspace/zoneFit.ts`).

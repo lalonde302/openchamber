@@ -302,7 +302,7 @@ const normalizeUserMessageRenderingMode = (mode: unknown): 'markdown' | 'plain' 
     return mode === 'markdown' ? 'markdown' : 'plain';
 };
 
-type VisibleSetting = 'sessionAssist' | 'sessionGoal' | 'theme' | 'windowControlsPosition' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'timeFormat' | 'weekStart' | 'fontSize' | 'terminalFontSize' | 'terminalShell' | 'terminalLoginShell' | 'editorFontSize' | 'spacing' | 'scrollbars' | 'inputBarOffset' | 'mermaidRendering' | 'userMessageRendering' | 'messageTransport' | 'activityRenderMode' | 'collapsibleUserMessages' | 'promptNavigatorEnabled' | 'wideChatLayout' | 'codeBlockLineWrap' | 'tableCellWrap' | 'copyMessagesAsPlainText' | 'splitAssistantMessageActions' | 'subagentReadOnlyBanner' | 'diffLayout' | 'mobileStatusBar' | 'dotfiles' | 'fileViewerPreview' | 'reasoning' | 'showToolFileIcons' | 'showTurnChangedFiles' | 'followUpBehavior' | 'inputHistoryScope' | 'inputHistoryLimit' | 'messageSearch' | 'terminalQuickKeys' | 'fileEditorKeymap' | 'persistDraft' | 'inputSpellcheck' | 'largeTextPaste' | 'enterToSend' | 'reportUsage' | 'autoSaveEnabled' | 'confirmFileTreeMove' | 'sessionTabs' | 'animatedActivityIndicators' | 'layoutAnimations' | 'openLinksInBrowserPanel' | 'openTrackerLinksOnBoard' | 'fileTreeSide';
+type VisibleSetting = 'sessionAssist' | 'sessionGoal' | 'theme' | 'windowControlsPosition' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'timeFormat' | 'weekStart' | 'fontSize' | 'terminalFontSize' | 'terminalShell' | 'terminalLoginShell' | 'editorFontSize' | 'spacing' | 'scrollbars' | 'inputBarOffset' | 'mermaidRendering' | 'userMessageRendering' | 'messageTransport' | 'activityRenderMode' | 'collapsibleUserMessages' | 'promptNavigatorEnabled' | 'wideChatLayout' | 'codeBlockLineWrap' | 'tableCellWrap' | 'copyMessagesAsPlainText' | 'splitAssistantMessageActions' | 'subagentReadOnlyBanner' | 'diffLayout' | 'mobileStatusBar' | 'dotfiles' | 'fileViewerPreview' | 'reasoning' | 'showToolFileIcons' | 'showTurnChangedFiles' | 'followUpBehavior' | 'inputHistoryScope' | 'inputHistoryLimit' | 'messageSearch' | 'terminalQuickKeys' | 'fileEditorKeymap' | 'persistDraft' | 'inputSpellcheck' | 'largeTextPaste' | 'enterToSend' | 'reportUsage' | 'autoSaveEnabled' | 'confirmFileTreeMove' | 'sessionTabs' | 'animatedActivityIndicators' | 'layoutAnimations' | 'openLinksInBrowserPanel' | 'browserBackdrop' | 'openTrackerLinksOnBoard' | 'fileTreeSide';
 
 const WINDOW_CONTROLS_POSITION_OPTIONS: Array<{ id: DesktopWindowControlsPosition; labelKey: string }> = [
     { id: 'left', labelKey: 'settings.openchamber.desktopNetwork.option.windowControlsLeft' },
@@ -331,6 +331,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const sessionSuggestionEnabled = useUIStore(state => state.sessionSuggestionEnabled);
     const setSessionRecapEnabled = useUIStore(state => state.setSessionRecapEnabled);
     const setSessionSuggestionEnabled = useUIStore(state => state.setSessionSuggestionEnabled);
+    const feedDelegatorEnabled = useUIStore(state => state.feedDelegatorEnabled);
+    const setFeedDelegatorEnabled = useUIStore(state => state.setFeedDelegatorEnabled);
     const sessionReviewOfferEnabled = useUIStore(state => state.sessionReviewOfferEnabled);
     const setSessionReviewOfferEnabled = useUIStore(state => state.setSessionReviewOfferEnabled);
     const jevAvailable = useRoutingStore(selectSafetyNetAvailable);
@@ -368,6 +370,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const setLayoutAnimations = useUIStore(state => state.setLayoutAnimations);
     const openLinksInBrowserPanel = useUIStore(state => state.openLinksInBrowserPanel);
     const setOpenLinksInBrowserPanel = useUIStore(state => state.setOpenLinksInBrowserPanel);
+    const browserBackdropEnabled = useUIStore(state => state.browserBackdropEnabled);
+    const setBrowserBackdropEnabled = useUIStore(state => state.setBrowserBackdropEnabled);
     const openTrackerLinksOnBoard = useUIStore(state => state.openTrackerLinksOnBoard);
     const setOpenTrackerLinksOnBoard = useUIStore(state => state.setOpenTrackerLinksOnBoard);
     const wideChatLayoutEnabled = useUIStore(state => state.wideChatLayoutEnabled);
@@ -666,7 +670,7 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
         ? hasLocalizationSettings
         : (shouldShow('theme') || showWindowControlsPositionSetting || shouldShow('pwaInstallName') || shouldShow('pwaOrientation') || shouldShow('timeFormat') || shouldShow('weekStart'));
     const hasLayoutSettings = shouldShow('fontSize') || shouldShow('terminalFontSize') || shouldShow('editorFontSize') || shouldShow('spacing') || (shouldShow('scrollbars') && !hasThemeSettings) || (shouldShow('inputBarOffset') && isMobile);
-    const hasNavigationSettings = (shouldShow('terminalQuickKeys') && !isMobile) || ((shouldShow('terminalShell') || shouldShow('terminalLoginShell')) && !isVSCode) || shouldShow('fileEditorKeymap') || shouldShow('autoSaveEnabled') || (shouldShow('confirmFileTreeMove') && !isVSCode && !isMobile) || (shouldShow('layoutAnimations') && !isVSCode && !isMobile) || (shouldShow('openLinksInBrowserPanel') && isDesktopShell() && !isMobile) || (shouldShow('openTrackerLinksOnBoard') && !isVSCode) || (shouldShow('fileTreeSide') && !isVSCode && !isMobile) || (shouldShow('sessionTabs') && !isVSCode && !isMobile);
+    const hasNavigationSettings = (shouldShow('terminalQuickKeys') && !isMobile) || ((shouldShow('terminalShell') || shouldShow('terminalLoginShell')) && !isVSCode) || shouldShow('fileEditorKeymap') || shouldShow('autoSaveEnabled') || (shouldShow('confirmFileTreeMove') && !isVSCode && !isMobile) || (shouldShow('layoutAnimations') && !isVSCode && !isMobile) || (shouldShow('openLinksInBrowserPanel') && isDesktopShell() && !isMobile) || (shouldShow('browserBackdrop') && !isVSCode && !isMobile) || (shouldShow('openTrackerLinksOnBoard') && !isVSCode) || (shouldShow('fileTreeSide') && !isVSCode && !isMobile) || (shouldShow('sessionTabs') && !isVSCode && !isMobile);
     const hasBehaviorSettings = shouldShow('mermaidRendering')
         || (shouldShow('sessionGoal') && !isVSCode)
         || shouldShow('userMessageRendering')
@@ -1605,6 +1609,16 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                     settingsItem="appearance.open-links-in-browser-panel"
                                 />
                             )}
+                            {shouldShow('browserBackdrop') && !isVSCode && !isMobile && (
+                                <SettingsCheckboxRow
+                                    checked={browserBackdropEnabled}
+                                    onChange={setBrowserBackdropEnabled}
+                                    label={t('settings.openchamber.visual.field.browserBackdrop')}
+                                    ariaLabel={t('settings.openchamber.visual.field.browserBackdrop')}
+                                    info={t('settings.openchamber.visual.field.browserBackdropInfo')}
+                                    settingsItem="appearance.browser-backdrop"
+                                />
+                            )}
                             {shouldShow('openTrackerLinksOnBoard') && !isVSCode && (
                                 <SettingsCheckboxRow
                                     checked={openTrackerLinksOnBoard}
@@ -1884,6 +1898,18 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                                     settingsItem="chat.session-suggestion"
                                                 />
                                             </>
+                                        )}
+                                        {/* The delegator runs on the OpenChamber server and writes into the
+                                            feed, which VS Code does not ship. */}
+                                        {shouldShow('sessionAssist') && !isVSCode && (
+                                            <SettingsCheckboxRow
+                                                checked={feedDelegatorEnabled}
+                                                onChange={setFeedDelegatorEnabled}
+                                                label={t('settings.openchamber.visual.field.feedDelegator')}
+                                                ariaLabel={t('settings.openchamber.visual.field.feedDelegator')}
+                                                info={t('settings.openchamber.visual.field.feedDelegatorInfo')}
+                                                settingsItem="chat.feed-delegator"
+                                            />
                                         )}
                                         {/* Jev runs on the OpenChamber server, which VS Code does not have. */}
                                         {shouldShow('sessionAssist') && !isVSCode && (

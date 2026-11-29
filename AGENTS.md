@@ -49,6 +49,13 @@ Shared contracts must define intentional behavior for every applicable runtime: 
 - Enforce security and correctness in core/runtime logic, not only UI visibility or prompts.
 - Keep entrypoints and bridges thin; place domain logic in focused owning modules.
 - Update owning documentation when module ownership, contracts, or invariants change.
+- **UI copy is English (US) only in this workspace.** The maintainer does not
+  translate or publish this checkout. Add new user-facing strings to `en` only
+  and leave the other locale files alone: `formatMessage` falls back to English
+  for a missing key, and the i18n parity test only checks that locales add no
+  keys outside the English set. Do not translate, and do not copy English text
+  into the other locale dictionaries. This is a deliberate exception to the
+  `locale-ui-patterns` translation rule for this workspace.
 
 ## Correctness Invariants
 

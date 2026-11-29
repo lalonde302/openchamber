@@ -12,6 +12,7 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
@@ -3760,6 +3761,7 @@ export const dict = {
   ...webSearchI18n.he,
   ...isolatedSpacesI18n.he,
   ...sourceBoardI18n.he,
+  ...feedI18n.he,
   ...projectActionsI18n.he,
   ...environmentI18n.he,
   ...providersI18n.he,
@@ -3773,6 +3775,8 @@ export const dict = {
   'settings.openchamber.visual.field.layoutAnimationsInfo': "סרגל הצד, החלוניות סביב הצ'אט וכרטיס מצב העבודה מחליקים בזמן פתיחה וסגירה. כיבוי האפשרות מציג ומסתיר אותם מיד.",
   'settings.openchamber.visual.field.openLinksInBrowserPanel': 'פתיחת קישורים בדפדפן המובנה',
   'settings.openchamber.visual.field.openLinksInBrowserPanelInfo': 'קישורים בצ׳אט נפתחים בכרטיסיית דפדפן לצד הצ׳אט. Cmd+לחיצה או Ctrl+לחיצה פותחת אותם בדפדפן ברירת המחדל.',
+  'settings.openchamber.visual.field.browserBackdrop': 'דפדפן מאחורי הצ׳אט',
+  'settings.openchamber.visual.field.browserBackdropInfo': 'השאר את לשונית הדפדפן הפעילה מאחורי הצ׳אט. הצ׳אט נשאר שקוף למחצה וניתן להסתירו כדי לאפשר שימוש מלא בעמוד.',
   'settings.openchamber.visual.field.openTrackerLinksOnBoard': 'פתיחת בעיות ובקשות משיכה ב-OpenChamber',
   'settings.openchamber.visual.field.openTrackerLinksOnBoardInfo': 'קישורים לבעיות, בקשות משיכה ובקשות מיזוג ב-GitHub וב-GitLab ולבעיות Linear נפתחים בלוח בעיות ו-PR כשהפרויקט שלהם פתוח כאן. Cmd+לחיצה או Ctrl+לחיצה פותחת את הקישור עצמו.',
   'settings.openchamber.visual.field.fileTreeSide': 'צד עץ הקבצים',
@@ -3815,4 +3819,6 @@ export const dict = {
   'diffView.whitespace.shown': 'שינויי רווחים מוצגים',
   'session.newWorktree.trust.skip': 'דילוג',
   'chat.revertPopover.toast.restoreFailed': 'לא ניתן היה לשחזר את ההודעות שבוטלו',
+  'chat.browserBackdrop.hideHistory': 'הסתר היסטוריה',
+  'chat.browserBackdrop.showHistory': 'הצג היסטוריה',
 } as const;

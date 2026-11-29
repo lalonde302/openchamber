@@ -4,7 +4,7 @@
  * Usage: bun run scripts/generate-icon-sprite.mjs
  *
  * Reads the minified @remixicon/react bundle, extracts SVG path data
- * for all Ri* icons used in packages/ui/src, and writes
+ * for all Ri* icons used in packages that render the shared Icon, and writes
  * packages/ui/src/components/icon/sprite.ts.
  */
 
@@ -126,7 +126,10 @@ for (const iconName of nameToVar.keys()) {
 }
 
 // --- Step 3: find which icons we actually use ---
-const srcDir = resolve(repoRoot, "packages/ui/src")
+const srcDirs = [
+  resolve(repoRoot, "packages/ui/src"),
+  resolve(repoRoot, "packages/feed/ui"),
+]
 
 // Helper: convert kebab-case name back to RiName
 function nameToRi(kebab) {
@@ -162,7 +165,7 @@ function findAllSourceFiles(dir) {
   return results
 }
 
-const allSrcFiles = findAllSourceFiles(srcDir)
+const allSrcFiles = srcDirs.flatMap(findAllSourceFiles)
 const usedIcons = new Set()
 const usedCustomIcons = new Set()
 const addKebabIcon = (kebab) => {

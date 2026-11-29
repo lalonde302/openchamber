@@ -20,10 +20,11 @@ const createRuntime = () => createStaticRoutesRuntime({
   normalizePwaOrientation: (value) => value,
 });
 
-const createServingRuntime = (distPath) => createStaticRoutesRuntime({
+const createServingRuntime = (distPath, tunnelAuthController = null) => createStaticRoutesRuntime({
   fs,
   path,
   process: { env: { OPENCHAMBER_DIST_DIR: distPath } },
+  tunnelAuthController,
   __dirname: '/server',
   express,
   resolveProjectDirectory: () => '',
@@ -41,6 +42,7 @@ describe('static file caching', () => {
     distPath = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-static-routes-'));
     fs.mkdirSync(path.join(distPath, 'assets'));
     fs.writeFileSync(path.join(distPath, 'index.html'), '<!doctype html>');
+    fs.writeFileSync(path.join(distPath, 'feed.html'), '<!doctype html><title>Feed</title>');
     fs.writeFileSync(path.join(distPath, 'sw.js'), '');
     fs.writeFileSync(path.join(distPath, 'favicon.png'), '');
     fs.writeFileSync(path.join(distPath, 'assets', 'SettingsView-DkrERrCE.js'), 'export {}');
@@ -71,6 +73,27 @@ describe('static file caching', () => {
 
     expect(favicon.headers['cache-control']).toBe('public, max-age=0');
     expect(serviceWorker.headers['cache-control']).toBe('no-store');
+  });
+
+  it('redirects the active tunnel host root to the feed page', async () => {
+    const app = express();
+    createServingRuntime(distPath, { classifyRequestScope: () => 'tunnel' }).registerStaticRoutes(app);
+
+    const response = await request(app).get('/');
+
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe('/feed.html');
+  });
+
+  it('keeps the main UI at the root for other hosts', async () => {
+    const app = express();
+    createServingRuntime(distPath, { classifyRequestScope: () => 'local' }).registerStaticRoutes(app);
+
+    const response = await request(app).get('/');
+
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('<!doctype html>');
+    expect(response.text).not.toContain('Feed');
   });
 });
 

@@ -70,6 +70,11 @@ export type BrowserPaneProps = {
   ownerSessionId: string | null;
   /** Whether the tab is the one shown in an open panel of the project on screen. */
   visible: boolean;
+  /**
+   * Rendered behind the chat as the page alone: no toolbar, no device bar, and
+   * no opaque background, so the translucent chat shows the page through it.
+   */
+  backdrop?: boolean;
 };
 
 const subscribeDocumentVisibility = (onChange: () => void): (() => void) => {
@@ -148,7 +153,7 @@ const revealStageForCapture = (stage: HTMLElement | null): (() => void) => {
   return () => { stage.style.cssText = previousStyle; };
 };
 
-const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tabID, ownerSessionId, visible }) => {
+const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tabID, ownerSessionId, visible, backdrop = false }) => {
   const { t } = useI18n();
   const { currentTheme } = useThemeSystem();
   const webviewRef = React.useRef<WebviewElement | null>(null);
@@ -921,38 +926,40 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tab
   const layout = fitViewport(viewport, stageSize);
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
-      <BrowserToolbar
-        address={address}
-        onAddressChange={setAddress}
-        onSubmit={loadUrlFromUser}
-        suggestions={suggestions}
-        onForgetSuggestion={(url) => forgetHistoryVisit(directory, url)}
-        onBack={() => { try { webviewRef.current?.goBack(); } catch { /* not attached */ } }}
-        onForward={() => { try { webviewRef.current?.goForward(); } catch { /* not attached */ } }}
-        onReload={handleReload}
-        onOpenExternal={() => void openExternalUrl(navigation.url || address)}
-        addressMark={addressMarkOf(directory, address, spaceMark ?? t('contextPanel.browser.spaceAddress'))}
-        // The system browser has no proxy of this space's: a page opened there
-        // could reach everything on this machine.
-        canOpenExternal={spaceIdOfDirectory(directory) === null}
-        canGoBack={navigation.canGoBack}
-        canGoForward={navigation.canGoForward}
-        isLoading={isLoading}
-        onAnnotate={handleAnnotate}
-        isAnnotating={isAnnotating}
-        onOpenDevTools={() => { try { webviewRef.current?.openDevTools(); } catch { /* not attached */ } }}
-        onHardReload={() => { try { webviewRef.current?.reloadIgnoringCache(); } catch { /* not attached */ } }}
-        onZoomIn={() => applyZoom(zoomLevel + ZOOM_STEP)}
-        onZoomOut={() => applyZoom(zoomLevel - ZOOM_STEP)}
-        onZoomReset={() => applyZoom(0)}
-        zoomPercent={Math.round(Math.pow(1.2, zoomLevel) * 100)}
-        onClearCookies={() => clearBrowsingData('cookies')}
-        onClearCache={() => clearBrowsingData('cache')}
-        onToggleDeviceBar={() => setShowDeviceBar((current) => !current)}
-        isDeviceBarOpen={showDeviceBar}
-      />
-      {showDeviceBar ? (
+    <div className={cn('absolute inset-0 flex flex-col', !backdrop && 'bg-background')}>
+      {!backdrop ? (
+        <BrowserToolbar
+          address={address}
+          onAddressChange={setAddress}
+          onSubmit={loadUrlFromUser}
+          suggestions={suggestions}
+          onForgetSuggestion={(url) => forgetHistoryVisit(directory, url)}
+          onBack={() => { try { webviewRef.current?.goBack(); } catch { /* not attached */ } }}
+          onForward={() => { try { webviewRef.current?.goForward(); } catch { /* not attached */ } }}
+          onReload={handleReload}
+          onOpenExternal={() => void openExternalUrl(navigation.url || address)}
+          addressMark={addressMarkOf(directory, address, spaceMark ?? t('contextPanel.browser.spaceAddress'))}
+          // The system browser has no proxy of this space's: a page opened there
+          // could reach everything on this machine.
+          canOpenExternal={spaceIdOfDirectory(directory) === null}
+          canGoBack={navigation.canGoBack}
+          canGoForward={navigation.canGoForward}
+          isLoading={isLoading}
+          onAnnotate={handleAnnotate}
+          isAnnotating={isAnnotating}
+          onOpenDevTools={() => { try { webviewRef.current?.openDevTools(); } catch { /* not attached */ } }}
+          onHardReload={() => { try { webviewRef.current?.reloadIgnoringCache(); } catch { /* not attached */ } }}
+          onZoomIn={() => applyZoom(zoomLevel + ZOOM_STEP)}
+          onZoomOut={() => applyZoom(zoomLevel - ZOOM_STEP)}
+          onZoomReset={() => applyZoom(0)}
+          zoomPercent={Math.round(Math.pow(1.2, zoomLevel) * 100)}
+          onClearCookies={() => clearBrowsingData('cookies')}
+          onClearCache={() => clearBrowsingData('cache')}
+          onToggleDeviceBar={() => setShowDeviceBar((current) => !current)}
+          isDeviceBarOpen={showDeviceBar}
+        />
+      ) : null}
+      {!backdrop && showDeviceBar ? (
         <BrowserDeviceBar
           viewport={viewport}
           onViewportChange={setViewport}
@@ -964,7 +971,8 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tab
       <div
         ref={stageRef}
         className={cn(
-          'relative min-h-0 flex-1 bg-background',
+          'relative min-h-0 flex-1',
+          !backdrop && 'bg-background',
           // A sized viewport sits on a backdrop so its edges are visible; at
           // fill there is nothing to frame.
           layout && 'flex items-center justify-center overflow-hidden bg-[var(--surface-muted)]',
@@ -1039,7 +1047,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tab
  * opaque to us here: no navigation events, no annotation, no console. The
  * toolbar reflects that instead of offering controls that would silently fail.
  */
-const IframeBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tabID }) => {
+const IframeBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tabID, backdrop = false }) => {
   const { t } = useI18n();
   const setContextPanelTabTargetPath = useUIStore((state) => state.setContextPanelTabTargetPath);
   const normalized = normalizeBrowserUrl(initialUrl);
@@ -1106,24 +1114,26 @@ const IframeBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory, tabI
   }, [directory, history, persistUrl]);
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
-      <BrowserToolbar
-        address={address}
-        onAddressChange={setAddress}
-        onSubmit={navigate}
-        suggestions={suggestions}
-        onForgetSuggestion={(url) => forgetHistoryVisit(directory, url)}
-        onBack={() => goTo(historyIndex - 1)}
-        onForward={() => goTo(historyIndex + 1)}
-        onReload={bumpReload}
-        onOpenExternal={() => void openExternalUrl(loadedUrl || address)}
-        addressMark={addressMarkOf(directory, address, spaceMark ?? t('contextPanel.browser.spaceAddress'))}
-        canOpenExternal={!unreachableUrl}
-        canGoBack={historyIndex > 0}
-        canGoForward={historyIndex >= 0 && historyIndex < history.length - 1}
-        isLoading={false}
-      />
-      <div className="relative min-h-0 flex-1 bg-background">
+    <div className={cn('absolute inset-0 flex flex-col', !backdrop && 'bg-background')}>
+      {!backdrop ? (
+        <BrowserToolbar
+          address={address}
+          onAddressChange={setAddress}
+          onSubmit={navigate}
+          suggestions={suggestions}
+          onForgetSuggestion={(url) => forgetHistoryVisit(directory, url)}
+          onBack={() => goTo(historyIndex - 1)}
+          onForward={() => goTo(historyIndex + 1)}
+          onReload={bumpReload}
+          onOpenExternal={() => void openExternalUrl(loadedUrl || address)}
+          addressMark={addressMarkOf(directory, address, spaceMark ?? t('contextPanel.browser.spaceAddress'))}
+          canOpenExternal={!unreachableUrl}
+          canGoBack={historyIndex > 0}
+          canGoForward={historyIndex >= 0 && historyIndex < history.length - 1}
+          isLoading={false}
+        />
+      ) : null}
+      <div className={cn('relative min-h-0 flex-1', !backdrop && 'bg-background')}>
         {unreachableUrl ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background p-6 text-center">
             {insideSpace ? (

@@ -19,6 +19,10 @@ You can also set it with the `OPENCHAMBER_UI_PASSWORD` environment variable inst
 
 Always set a password if the instance is reachable by anyone else — especially over a [tunnel](/tunnels/) or the public internet.
 
+### Password login on a public URL
+
+Public [tunnels](/tunnels/) normally use a one-time connect link instead of the password form. Set `OPENCHAMBER_TUNNEL_PASSWORD_LOGIN=1` in the server environment before starting OpenChamber if you want the public URL to ask for the UI password. Use a long, unique password. The form is reachable by anyone who knows the hostname, and the normal login rate limit applies. Passkeys and device management stay disabled on public origins, and paired device tokens still work.
+
 ## Passkeys
 
 Once a password is set, you can add passkeys (Face ID, Touch ID, a security key) for quicker sign-in. Add them at **Settings → OpenChamber → Passkeys**.
@@ -59,6 +63,7 @@ The path doesn't depend on how OpenChamber is installed. The desktop app, the we
   "relayUrl": "wss://relay.acme.com/ws",
   "allowNetworkAccess": false,
   "allowedExtensions": ["https://github.com/acme/"],
+  "allowedFeedServers": ["https://oc.acme.com"],
   "jev": {
     "url": "https://llm.acme.com/v1/systemone",
     "model": "acme-classifier",
@@ -67,7 +72,7 @@ The path doesn't depend on how OpenChamber is installed. The desktop app, the we
 }
 ```
 
-Only `enterpriseMode` is needed. `organization` is shown in Settings as "Managed by Acme", so people know who made the call. `relayUrl` and `jev` pin your own relay and your own Jev endpoint, `allowNetworkAccess` lets other devices reach OpenChamber over the network, and `allowedExtensions` lists the extension repositories you trust. All of them are described below.
+Only `enterpriseMode` is needed. `organization` is shown in Settings as "Managed by Acme", so people know who made the call. `relayUrl` and `jev` pin your own relay and your own Jev endpoint, `allowNetworkAccess` lets other devices reach OpenChamber over the network, `allowedExtensions` lists the extension repositories you trust, and `allowedFeedServers` lists the servers the standalone Feed app may connect to. All of them are described below.
 
 - Nothing a user sets, in Settings or in the environment, turns off what the file turns on.
 - When the file turns enterprise mode on, only the file decides. The environment variables below for the relay, Jev and network access are ignored, because a user can set those themselves.
@@ -116,6 +121,19 @@ OpenChamber ships with a few public skills catalogs (Anthropic, OpenAI, Cursor, 
 ```
 
 Settings then offers only the catalogs people add themselves, and OpenChamber won't load a built-in one even if asked directly. There's no environment variable for this, since a user can set those themselves.
+
+### Pin the servers the Feed app may open
+
+The standalone Feed app reads its cards from a server the person pairs with. In enterprise mode it refuses every server unless the policy file names it:
+
+```json
+{
+  "enterpriseMode": true,
+  "allowedFeedServers": ["https://oc.acme.com", "http://workstation.local:3000"]
+}
+```
+
+Each entry is a server origin, with the port when one is needed. An empty list refuses every server, and a broken policy file pins nothing. There's no environment variable for this, since a person could set one themselves.
 
 ### Examples
 
@@ -176,6 +194,8 @@ To check it worked, open Settings → Providers: an Enterprise mode notice with 
 - The [Private Relay](/private-relay/) works only through your own relay. Run a [self-hosted relay](https://github.com/openchamber/openchamber-relay) and point OpenChamber at it with `relayUrl` in the policy file or `OPENCHAMBER_RELAY_URL=wss://relay.example.com/ws`. The shared relay can't read your traffic either, since it's end-to-end encrypted, but your own keeps the connection metadata and the way into this machine inside your network. Without your own relay, devices can't be paired at all.
 - OpenChamber listens only on the machine it runs on. The desktop setting that lets other devices on the local network open the app is turned off, and the server refuses to start on a network address, whether through the CLI (`--host`, `--lan`) or the environment. If the policy file appears while the app is running, connections from other machines are dropped until the next start. Allow network access with `"allowNetworkAccess": true` in the policy file, or `OPENCHAMBER_ALLOW_NETWORK_ACCESS=1` where the environment turns enterprise mode on. Keep in mind that the connection is plain HTTP, so on a shared network anyone can read it; put a server that others reach behind [your own HTTPS](/reverse-proxy/).
 - [Extensions](/extensions/) that can send data off the machine (ones that talk to an outside API, load from outside addresses, or run a background service) install only from a Git repository listed in `allowedExtensions`. Extensions that do none of this install as usual. An installed extension from anywhere else stays off, and Settings says why. The list holds repository URLs, since an extension picks its own name; an entry ending in `/`, like `https://github.com/acme/`, allows every repository under it. On the machines of people who build extensions, `"allowLocalExtensions": true` also allows installing from a local folder. A ZIP stays closed either way.
+- The standalone Feed app connects only to the server origins in `allowedFeedServers`. Without the pin it connects to none in enterprise mode. The ordinary feed at `/feed.html` stays on its own server and is unaffected.
+- The Supabase video webhook is off. A server in enterprise mode refuses new recording cards from an outside bucket before it reads the webhook signature. Recording cards already on that server still render.
 - Environment variables from **Settings → General** and from `opencode service set env` don't reach OpenCode, since one of them could carry a provider key. Git, the terminal and project actions still get them.
 - In the VS Code extension, connecting providers is off and update checks don't report usage. It has no Jev, relay, tunnels, push notifications or cloud speech to begin with.
 

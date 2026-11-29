@@ -33,7 +33,7 @@ import { SidebarFilesTree } from './SidebarFilesTree';
 import { closeZoneOnEscape } from './zoneEscape';
 import { startZoneDragGesture } from './zoneDrag';
 import { ZoneSurfaceDragContext } from './zoneSurfaceDragContext';
-import { useZoneHostsStore } from './zoneHosts';
+import { setBackdropInUse, setBackdropZone, useZoneHostsStore } from './zoneHosts';
 import { useRightSlotStore } from './rightSlot';
 import { useOpenUntilSettled } from './useOpenUntilSettled';
 
@@ -228,8 +228,10 @@ const ZonePane: React.FC<{
   isOpen: boolean;
   directoryKey: string;
   className?: string;
+  /** Where the pane lives: its own zone, or the chat backdrop. */
+  host?: 'zone' | 'backdrop';
   children: React.ReactNode;
-}> = ({ zone, isOpen, directoryKey, className, children }) => {
+}> = ({ zone, isOpen, directoryKey, className, host, children }) => {
   const closeContextZone = useUIStore((state) => state.closeContextZone);
   const handleKeyDownCapture = React.useCallback((event: React.KeyboardEvent<HTMLElement>) => {
     closeZoneOnEscape(event, isOpen, () => {
@@ -237,7 +239,7 @@ const ZonePane: React.FC<{
     }, event.currentTarget.closest('[data-context-zone]'));
   }, [closeContextZone, directoryKey, isOpen, zone]);
   return (
-    <MovablePane zone={zone}>
+    <MovablePane zone={zone} host={host}>
       <div className={className} onKeyDownCapture={handleKeyDownCapture}>
         {children}
       </div>
@@ -519,6 +521,26 @@ export const ContextSurfacePanes: React.FC = () => {
     return { finish: () => gesture.finish(directoryKey), cancel: gesture.cancel };
   }, [directoryKey, t, terminalZoneOfPlacement]);
 
+  // The browser behind the chat (Settings → General). Only the active browser
+  // tab of the project on screen takes the layout's backdrop element; any other
+  // browser tab stays in its zone.
+  const browserBackdropEnabled = useUIStore((state) => state.browserBackdropEnabled);
+  const backdropBrowserTab = React.useMemo(() => {
+    const activeTab = browserZone.activeTab;
+    if (!browserBackdropEnabled || !browserZone.isOpen || activeTab?.mode !== 'browser') return null;
+    return loadedBrowserTabs.find((tab) => tab.directory === directoryKey && tab.id === activeTab.id) ?? null;
+  }, [browserBackdropEnabled, browserZone.isOpen, browserZone.activeTab, loadedBrowserTabs, directoryKey]);
+  const browserBackdropInUse = backdropBrowserTab !== null;
+  const browserBackdropZone = browserBackdropInUse ? browserZone.zone : null;
+  React.useEffect(() => {
+    setBackdropInUse(browserBackdropInUse);
+    setBackdropZone(browserBackdropZone);
+    return () => {
+      setBackdropInUse(false);
+      setBackdropZone(null);
+    };
+  }, [browserBackdropInUse, browserBackdropZone]);
+
   // The header slot goes to the pane on screen in its zone only.
   const headerSlotFor = (zone: ContextZone, active: boolean): HTMLElement | null => (active ? headerSlots[zone] : null);
 
@@ -566,17 +588,16 @@ export const ContextSurfacePanes: React.FC = () => {
       ) : null}
       {loadedBrowserTabs.map((tab) => {
         const shown = tab.directory === directoryKey && browserZone.activeTab?.id === tab.id;
+        const isBackdrop = backdropBrowserTab !== null
+          && backdropBrowserTab.id === tab.id
+          && backdropBrowserTab.directory === tab.directory;
         return (
           <ZonePane
-            // Keyed by the directory as well: a tab of the next directory with the
-            // same id is another tab, with its own view and its own session. Kept
-            // on the same instance, the view went on showing the previous
-            // directory's page, and a space's page would run in the host's
-            // session instead of the space's own.
             key={`${tab.directory}\u0000${tab.id}`}
             zone={browserZone.zone}
             isOpen={browserZone.isOpen}
             directoryKey={directoryKey}
+            host={isBackdrop ? 'backdrop' : 'zone'}
             // Invisible rather than display:none, so a background tab the agent
             // is working keeps its layout and its snapshots read a real page.
             className={cn('absolute inset-0', !shown && 'invisible pointer-events-none')}
@@ -588,6 +609,7 @@ export const ContextSurfacePanes: React.FC = () => {
                 tabID={tab.id}
                 ownerSessionId={tab.ownerSessionId}
                 visible={shown && browserZone.isOpen}
+                backdrop={isBackdrop}
               />
             </div>
           </ZonePane>

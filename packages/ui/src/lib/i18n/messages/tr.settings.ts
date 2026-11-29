@@ -2217,6 +2217,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.layoutAnimationsInfo': 'Kenar çubuğu, sohbetin çevresindeki paneller ve iş durumu kartı açılıp kapanırken kayar. Kapatırsan hemen görünür ve gizlenirler.',
   'settings.openchamber.visual.field.openLinksInBrowserPanel': 'Bağlantıları yerleşik tarayıcıda aç',
   'settings.openchamber.visual.field.openLinksInBrowserPanelInfo': 'Sohbetteki bağlantılar sohbetin yanındaki bir tarayıcı sekmesinde açılır. Cmd+tık veya Ctrl+tık bunları varsayılan tarayıcında açar.',
+  'settings.openchamber.visual.field.browserBackdrop': 'Sohbetin arkasında tarayıcı',
+  'settings.openchamber.visual.field.browserBackdropInfo': 'Etkin tarayıcı sekmesini sohbetin arkasında tut. Sohbet yarı saydam kalır ve sayfayı rahatça kullanmak için gizlenebilir.',
   'settings.openchamber.visual.field.openTrackerLinksOnBoard': 'Issue’ları ve pull request’leri OpenChamber’da aç',
   'settings.openchamber.visual.field.openTrackerLinksOnBoardInfo': 'GitHub ve GitLab issue’larına, pull ve merge request’lerine ve Linear issue’larına giden bağlantılar, projeleri burada açıksa Issue’lar ve PR’lar panosunda açılır. Cmd+tık veya Ctrl+tık bağlantının kendisini açar.',
   'settings.openchamber.visual.field.fileTreeSide': 'Dosya ağacının tarafı',

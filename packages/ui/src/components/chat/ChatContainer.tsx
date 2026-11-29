@@ -68,6 +68,8 @@ import { ChatQuoteHighlightLayer } from './message/ChatQuoteHighlightLayer';
 import { useChatSurfaceMode } from './useChatSurfaceMode';
 import { useDeviceInfo } from '@/lib/device';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useZoneHostsStore } from '@/components/layout/zoneHosts';
 import { StopIcon } from '@/components/icons/StopIcon';
 import { abortCurrentOperation } from '@/sync/session-actions';
 import { OverlayScrollbar } from '@/components/ui/OverlayScrollbar';
@@ -533,6 +535,8 @@ const ChatViewport = React.memo(({
         <div
             className={cn(
                 'relative min-h-0',
+                // The parent folds hidden history into isDesktopExpandedInput, so
+                // the transcript collapses the same way for both.
                 isDesktopExpandedInput
                     ? 'absolute inset-0 opacity-0 pointer-events-none'
                     : 'flex-1',
@@ -875,6 +879,14 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
 
     // UI store
     const globalExpandedInput = useUIStore((state) => (pinned ? false : state.isExpandedInput));
+    const chatHistoryHidden = useUIStore((state) => state.chatHistoryHidden);
+    const setChatHistoryHidden = useUIStore((state) => state.setChatHistoryHidden);
+    // While the active browser tab sits behind this column, the column turns
+    // translucent so the page shows through, and can be hidden to let clicks
+    // reach the page. A pinned column never takes the backdrop.
+    const backdropInUse = useZoneHostsStore((state) => state.backdropInUse);
+    const browserBackdropActive = backdropInUse && !pinned;
+    const backdropHistoryHidden = browserBackdropActive && chatHistoryHidden;
     const [pinnedExpandedInput, setPinnedExpandedInput] = React.useState(false);
     const isExpandedInput = pinned ? pinnedExpandedInput : globalExpandedInput;
     const pinnedExpandedInputValue = React.useMemo<ChatColumnExpandedInput | null>(
@@ -1711,9 +1723,9 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                 <div
                     className={cn(
                         'relative min-h-0',
-                        isDesktopExpandedInput ? 'pointer-events-none absolute inset-0 opacity-0' : 'flex-1',
+                        (isDesktopExpandedInput || backdropHistoryHidden) ? 'pointer-events-none absolute inset-0 opacity-0' : 'flex-1',
                     )}
-                    aria-hidden={isDesktopExpandedInput}
+                    aria-hidden={isDesktopExpandedInput || backdropHistoryHidden}
                 />
             );
         }
@@ -1722,7 +1734,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
             <ChatViewport
                 currentSessionId={currentSessionId ?? ''}
                 currentSessionKey={currentSessionKey ?? currentSessionId ?? ''}
-                isDesktopExpandedInput={isDesktopExpandedInput}
+                isDesktopExpandedInput={isDesktopExpandedInput || backdropHistoryHidden}
                 isMobile={isMobile}
                 floatingComposer={floatingComposer}
                 statusRowClearance={sessionIsWorking ? composerOverlayHeight : 0}
@@ -1766,7 +1778,16 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
 			data-chat-column={pinned ? 'pinned' : 'main'}
 			data-chat-session-id={pinned ? currentSessionId ?? undefined : undefined}
 			data-chat-working={pinned && sessionIsWorking ? 'true' : undefined}
-			className="flex h-full min-h-0 bg-background"
+			className={cn(
+				'flex h-full min-h-0',
+				// Behind the chat: one translucent scrim, or none while the
+				// history is hidden and the page has the whole area.
+				browserBackdropActive
+					? backdropHistoryHidden
+						? 'bg-transparent pointer-events-none'
+						: 'bg-background/70 backdrop-blur-sm'
+					: 'bg-background',
+			)}
 		>
 		<ChatColumnSessionContext.Provider value={chatColumnSession}>
 		<ChatColumnActionsContext.Provider value={columnActions}>
@@ -1788,10 +1809,42 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
 			// transcript fades out above the composer (index.css). Once the
 			// reader leaves the end, the rows slide under its glass again.
 			data-live-tail={sessionStatusForCurrent.type === 'busy' && isFollowingProgrammatically ? 'true' : undefined}
-			className="relative flex min-w-0 flex-1 flex-col h-full bg-background"
+			// Transparent here: the scrim is the column root, so the page behind
+			// is dimmed once, not twice.
+			className={cn(
+				'relative flex min-w-0 flex-1 flex-col h-full',
+				browserBackdropActive ? 'bg-transparent' : 'bg-background',
+			)}
 		>
 			{returnToParentButton}
 			{sessionSurface}
+			{browserBackdropActive ? (
+				<div
+					className={cn(
+						'absolute inset-e-2 z-30 pointer-events-auto',
+						// Clear the chat search bar when it is open at the same corner.
+						chatSearch.open && currentSessionId && messageSearchEnabled ? 'top-12' : 'top-2',
+					)}
+				>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<Button
+								type="button"
+								variant="secondary"
+								size="xs"
+								onClick={() => setChatHistoryHidden(!chatHistoryHidden)}
+								aria-label={t(chatHistoryHidden ? 'chat.browserBackdrop.showHistory' : 'chat.browserBackdrop.hideHistory')}
+								aria-pressed={chatHistoryHidden}
+							>
+								<Icon name={chatHistoryHidden ? 'eye' : 'eye-off'} className="size-3.5" aria-hidden="true" />
+							</Button>
+						</TooltipTrigger>
+						<TooltipContent sideOffset={6}>
+							{t(chatHistoryHidden ? 'chat.browserBackdrop.showHistory' : 'chat.browserBackdrop.hideHistory')}
+						</TooltipContent>
+					</Tooltip>
+				</div>
+			) : null}
 			{chatSearch.open && currentSessionId && messageSearchEnabled ? (
 				<div className="pointer-events-none absolute inset-e-3 top-2 z-20">
 					<ChatSearchBar
@@ -1816,7 +1869,10 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                         ? 'flex-1 min-h-0 bg-background'
                         : draftLayoutVisible && !useCompactDraftLayout
                             ? 'flex-1 items-center justify-center bg-background pb-[6vh]'
-                        : !floatingComposer && 'bg-background'
+                        : !floatingComposer && 'bg-background',
+                    // The column is click-through while the history is hidden;
+                    // the composer (and its riders) stay reachable.
+                    backdropHistoryHidden && 'pointer-events-auto',
                 )}
             >
                 {!draftLayoutVisible && !isDesktopExpandedInput && sessionMessages.length > 0 && (

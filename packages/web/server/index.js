@@ -1327,6 +1327,7 @@ const staticRoutesRuntime = createStaticRoutesRuntime({
   normalizePwaOrientation,
   // uiAuthController is created at startup, after this runtime: read it per request.
   isRequestAuthorized: (req, res) => isRequestAuthorized(req, res, { tunnelAuthController, uiAuthController }),
+  tunnelAuthController,
 });
 const remoteClientAuthRuntime = createRemoteClientAuthRuntime({
   fsPromises,
@@ -2178,7 +2179,19 @@ async function main(options = {}) {
   // private network (cloudflared, Docker, a LAN reverse proxy). From anyone
   // else they are the client's own words, and the login rate limit keys on
   // req.ip, so a client must not be able to name its own address.
-  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  // OPENCHAMBER_TRUST_PROXY overrides that when the app sits behind a host
+  // proxy outside those ranges (Cloud Run, a cloud load balancer): a hop count
+  // ("1"), true/false, or a list of addresses/subnets.
+  const trustProxySetting = (() => {
+    const raw = (process.env.OPENCHAMBER_TRUST_PROXY ?? '').trim();
+    if (!raw) return 'loopback, linklocal, uniquelocal';
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    // Express reads a numeric string as an address list, not a hop count.
+    if (/^\d+$/.test(raw)) return Number(raw);
+    return raw;
+  })();
+  app.set('trust proxy', trustProxySetting);
   // Keep self-hosted instances out of search engines. The app shell is served
   // publicly (it loads before prompting for the UI password), so without this
   // even a password-protected instance gets crawled and indexed. Applies to
@@ -2467,6 +2480,7 @@ async function main(options = {}) {
     environmentStore,
     environmentRuntime,
     listConfiguredProjects,
+    getDefaultDirectory: () => openCodeLifecycleRuntime.getDefaultOpenCodeDirectory(),
     messageSearchRuntime,
     crypto,
     fs,
@@ -2538,6 +2552,7 @@ async function main(options = {}) {
     scheduledTasksRuntime,
     scheduledTaskService,
     openChamberSessionService,
+    persistSessionMetadataPatch,
     openChamberControlService,
     waitForOpenCodeReady,
     emitSessionCreatedEvent,
@@ -2548,6 +2563,7 @@ async function main(options = {}) {
     worktreeBootstrapStore,
     messageQueueRuntime,
     routingRuntime,
+    readPendingRequests: () => sessionRuntime.getPendingBlockingRequestsSnapshot(),
   });
 
   // After bootstrap: the upgrade gate needs the real UI auth controller.

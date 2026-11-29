@@ -42,7 +42,7 @@ import { CLOSED_ZONE_VIEW, getZoneView, isZoneShown, resolveZoneActiveTab, type 
 import { closeZoneOnEscape } from './zoneEscape';
 import { ZoneMoveMenuItems } from './ZoneMoveMenuItems';
 import { beginZoneDrag, cancelZoneDrag, finishZoneDrag, startZoneDragGesture, updateZoneDrag } from './zoneDrag';
-import { setZoneBody, setZoneHeaderSlot } from './zoneHosts';
+import { setZoneBody, setZoneHeaderSlot, useZoneHostsStore } from './zoneHosts';
 import { useOpenUntilSettled } from './useOpenUntilSettled';
 
 const CONTEXT_PANEL_MIN_WIDTH = 320;
@@ -413,10 +413,13 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
   const zoneView = panelState ? getZoneView(panelState, zone) : CLOSED_ZONE_VIEW;
   const workStatusReserved = useRightSlotStore((state) => state.workStatusReserved);
   const chatCovered = useRightSlotStore((state) => state.chatCovered);
+  // The browser-behind-chat surface takes the backdrop instead of this zone;
+  // the zone collapses so it does not sit empty beside the chat.
+  const backdropZone = useZoneHostsStore((state) => state.backdropZone);
   // The bottom zone belongs to the chat column: a page covering the chat
   // covers it too.
   const coveredByPage = zone === 'bottom' && chatCovered;
-  const isOpen = Boolean(zoneView.isOpen && activeTab) && !coveredByPage;
+  const isOpen = Boolean(zoneView.isOpen && activeTab) && !coveredByPage && backdropZone !== zone;
   const hasOpenEditorFile = React.useMemo(
     () => tabs.some((tab) => tab.mode === 'file' && tab.targetPath),
     [tabs],

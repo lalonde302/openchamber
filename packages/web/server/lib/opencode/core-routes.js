@@ -406,6 +406,14 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
   const PAIRING_REDEEM_RATE_LIMIT_MAX_ATTEMPTS = 10;
   const pairingRedeemAttempts = new Map();
 
+  // Opt-in for public origins only. The normal tunnel flow stays link-based,
+  // and enterprise mode still refuses the tunnel or LAN listener that would
+  // make this reachable in the first place.
+  const allowTunnelPasswordLogin = () => (
+    process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN === '1'
+    || process.env.OPENCHAMBER_TUNNEL_PASSWORD_LOGIN === 'true'
+  );
+
   const runWithUiAuth = async (req, res, next, handler, options = {}) => {
     try {
       const requireAuth = options.sessionOnly === true && typeof uiAuthController.requireSessionAuth === 'function'
@@ -624,7 +632,10 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
    * the session guard would make a repository's account silently unusable on
    * every instance that sets a UI password, which Docker requires.
    */
-  const selfAuthenticatedApiPaths = new Set(['/api/git/repository-credential']);
+  const selfAuthenticatedApiPaths = new Set([
+    '/api/git/repository-credential',
+    '/api/feed/supabase-video',
+  ]);
 
   const isGuestOauthCallback = (req) => (
     req.method === 'GET'
@@ -646,6 +657,16 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
     }
     const requestScope = tunnelAuthController.classifyRequestScope(req);
     if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
+      // A paired client token is an explicit credential, not a browser session:
+      // accept it on a public origin the same way relay requests do. Without
+      // this, a client paired from a public URL can never use that URL for API
+      // calls, while the one-time pairing redeem itself is already open.
+      const context = uiAuthController?.resolveAuthContext
+        ? await uiAuthController.resolveAuthContext(req, res, { allowClientAuth: true, allowUrlToken: false })
+        : null;
+      if (context?.type === 'client') return next();
+      if (tunnelAuthController.getTunnelSessionFromRequest?.(req)) return next();
+      if (allowTunnelPasswordLogin()) return uiAuthController.requireAuth(req, res, next);
       return tunnelAuthController.requireTunnelSession(req, res, next);
     }
     return uiAuthController.requireAuth(req, res, next);
@@ -659,7 +680,11 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
         return res.json({ authenticated: true, scope: 'tunnel' });
       }
       tunnelAuthController.clearTunnelSessionCookie(req, res);
-      return res.status(401).json({ authenticated: false, locked: true, tunnelLocked: true });
+      if (!allowTunnelPasswordLogin()) {
+        return res.status(401).json({ authenticated: false, locked: true, tunnelLocked: true });
+      }
+      // With the opt-in flag on, a missing tunnel session falls through to the
+      // normal UI session check so the password form can authenticate the feed.
     }
 
     try {
@@ -671,7 +696,10 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
 
   app.post('/auth/session', (req, res) => {
     const requestScope = tunnelAuthController.classifyRequestScope(req);
-    if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
+    if (
+      (requestScope === 'tunnel' || requestScope === 'unknown-public')
+      && !allowTunnelPasswordLogin()
+    ) {
       return res.status(403).json({ error: 'Password login is disabled for tunnel scope', tunnelLocked: true });
     }
     return uiAuthController.handleSessionCreate(req, res);

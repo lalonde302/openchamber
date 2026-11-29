@@ -13,13 +13,14 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
 import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 
-export const dict: Record<I18nKey, string> = {
+export const dict: Partial<Record<I18nKey, string>> = {
   "opencodeCompatibility.bundled": "OpenCode は OpenChamber に同梱されています。OpenCode v2 を利用するには OpenChamber を更新してください。",
   "opencodeCompatibility.title": "OpenCode v2 が必要です",
   "opencodeCompatibility.outdatedTitle": "OpenCode を更新してください",
@@ -140,6 +141,7 @@ export const dict: Record<I18nKey, string> = {
   ...webSearchI18n.ja,
   ...isolatedSpacesI18n.ja,
   ...sourceBoardI18n.ja,
+  ...feedI18n.ja,
   ...projectActionsI18n.ja,
   ...environmentI18n.ja,
   ...providersI18n.ja,
@@ -3793,4 +3795,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.toast.alreadyRunning': 'このタスクはすでに実行中です',
   'sessions.scheduledTasks.dialog.toast.alreadyQueued': 'このタスクはすでにキューで待機中です。空きができ次第実行されます',
   'chat.modelControls.agentFavoriteAdd': 'お気に入りに追加。お気に入りがあると、Tab はその中だけを切り替えます',
+  'chat.browserBackdrop.hideHistory': '履歴を隠す',
+  'chat.browserBackdrop.showHistory': '履歴を表示',
 };

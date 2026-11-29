@@ -1,0 +1,26 @@
+{
+  "appId": "com.openchamber.feed",
+  "productName": "OpenChamber Feed",
+  "directories": {
+    "output": "dist-package",
+    "app": "."
+  },
+  "files": [
+    "package.json",
+    "dist-bundle/**/*",
+    "resources/feed-dist/**/*",
+    "node_modules/**/*"
+  ],
+  "mac": {
+    "category": "public.app-category.productivity",
+    "target": ["dmg", "zip"]
+  },
+  "win": {
+    "target": ["nsis"]
+  },
+  "linux": {
+    "category": "Utility",
+    "target": ["AppImage"]
+  },
+  "publish": null
+}

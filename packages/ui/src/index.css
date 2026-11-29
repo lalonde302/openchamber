@@ -11,6 +11,9 @@
    without resolving the relative `url(fonts/...)` references, leaving the
    KaTeX font files unbundled (openchamber/openchamber#1880). */
 @source "./**/*.{ts,tsx,css}";
+/* The feed UI moved to its own package; its utility classes must stay in the
+   shared stylesheet for both the hosted feed and the standalone app. */
+@source "../../feed/ui/**/*.{ts,tsx,css}";
 
 /* KaTeX theme overrides for light/dark mode */
 .katex {

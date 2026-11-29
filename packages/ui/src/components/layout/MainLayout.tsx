@@ -24,6 +24,7 @@ import { ProjectActionsProvider } from './ProjectActionsProvider';
 import { RunAutoFusion } from '@/lib/multirun/autoFusion';
 
 import { useUIStore } from '@/stores/useUIStore';
+import { setZoneBackdropHost, useZoneHostsStore } from './zoneHosts';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSpacesStore } from '@/lib/spaces/spaces-store';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
@@ -102,6 +103,8 @@ export const MainLayout: React.FC = () => {
     useTerminalSessionKeepalive();
     // The grant dialog of isolated spaces; the main layout is never VS Code's (decision 16).
     const isolatedSpacesEnabled = useUIStore((state) => state.isolatedSpacesEnabled);
+    // Set by ContextSurfacePanes while the active browser tab is behind the chat.
+    const backdropInUse = useZoneHostsStore((state) => state.backdropInUse);
     const setIsMobile = useUIStore((state) => state.setIsMobile);
     const isSettingsDialogOpen = useUIStore((state) => state.isSettingsDialogOpen);
     const setSettingsDialogOpen = useUIStore((state) => state.setSettingsDialogOpen);
@@ -211,9 +214,10 @@ export const MainLayout: React.FC = () => {
                                         work-status panel measures this rather than the chat,
                                         which the right zone animates. */}
                                     <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden" data-page-scroll-lock="true" data-chat-area="true">
+                                        <div className="absolute inset-0 z-0" ref={setZoneBackdropHost} aria-hidden={backdropInUse ? undefined : true} />
                                         {/* The chat column, with the bottom zone under the chat. */}
-                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-workspace-chat="true">
-                                        <main className="min-h-0 flex-1 overflow-hidden bg-background relative" data-page-scroll-lock="true">
+                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden z-10" data-workspace-chat="true">
+                                        <main className={cn('min-h-0 flex-1 overflow-hidden relative', !backdropInUse && 'bg-background')} data-page-scroll-lock="true">
                                             <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
                                                 <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
                                             </div>

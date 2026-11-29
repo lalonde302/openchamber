@@ -42,6 +42,7 @@ describe('enterprise policy', () => {
       allowLocalExtensions: false,
       opencodeBinary: null,
       hideBuiltinSkillCatalogs: false,
+      allowedFeedServers: [],
     });
   });
 
@@ -72,6 +73,34 @@ describe('enterprise policy', () => {
       allowLocalExtensions: false,
       opencodeBinary: null,
       hideBuiltinSkillCatalogs: false,
+      allowedFeedServers: [],
+    });
+  });
+
+  describe('pinned feed servers', () => {
+    it('comes from the file with or without enterprise mode', () => {
+      expect(readEnterprisePolicy(machine({ [LINUX_POLICY]: '{"allowedFeedServers": ["https://oc.acme.test"]}' })))
+        .toMatchObject({ enterpriseMode: false, allowedFeedServers: ['https://oc.acme.test'] });
+      expect(readEnterprisePolicy(machine({ [LINUX_POLICY]: '{"enterpriseMode": true, "allowedFeedServers": [" https://oc.acme.test " ]}' })).allowedFeedServers)
+        .toEqual(['https://oc.acme.test']);
+    });
+
+    it('is never taken from the environment', () => {
+      expect(readEnterprisePolicy(machine({}, { env: { OPENCHAMBER_ENTERPRISE_MODE: '1', OPENCHAMBER_ALLOWED_FEED_SERVERS: 'https://mine.test' } })).allowedFeedServers)
+        .toEqual([]);
+    });
+
+    it('pins nothing when the file is broken or the list is empty', () => {
+      expect(readEnterprisePolicy(machine({ [LINUX_POLICY]: '{"allowedFeedServers": "https://oc.acme.test"}' })).allowedFeedServers).toEqual([]);
+      expect(readEnterprisePolicy(machine({ [LINUX_POLICY]: '{"allowedFeedServers": []}' })).allowedFeedServers).toEqual([]);
+      expect(readEnterprisePolicy(machine({ [LINUX_POLICY]: '{"allowedFeedServers": ["  "]}' })).allowedFeedServers).toEqual([]);
+    });
+
+    it('is not exposed to clients', () => {
+      const policy = publicEnterprisePolicy(machine({
+        [LINUX_POLICY]: '{"enterpriseMode": true, "allowedFeedServers": ["https://oc.acme.test"]}',
+      }));
+      expect(policy).toEqual({ enterpriseMode: true, source: 'policy-file', organization: null, policyError: null, networkAccessBlocked: true, opencodeBinary: null });
     });
   });
 
@@ -205,6 +234,7 @@ describe('enterprise policy', () => {
     ['a non-boolean switch', '{"enterpriseMode": "yes"}'],
     ['a non-string relay', '{"relayUrl": 42}'],
     ['a Jev model without a URL', '{"jev": {"model": "m"}}'],
+    ['a non-list feed pin', '{"allowedFeedServers": "https://oc.acme.test"}'],
   ])('keeps enterprise mode on and pins nothing when the file is %s', (_label, content) => {
     const policy = readEnterprisePolicy(machine(
       { [LINUX_POLICY]: content },
@@ -215,6 +245,7 @@ describe('enterprise policy', () => {
     expect(policy.policyError).toContain(LINUX_POLICY);
     expect(policy.relayUrl).toBeNull();
     expect(policy.jev).toBeNull();
+    expect(policy.allowedFeedServers).toEqual([]);
   });
 
   it('keeps enterprise mode on when the file exists but cannot be read', () => {
@@ -222,6 +253,7 @@ describe('enterprise policy', () => {
     const policy = readEnterprisePolicy(machine({ [LINUX_POLICY]: denied }));
     expect(policy.enterpriseMode).toBe(true);
     expect(policy.policyError).toContain('permission denied');
+    expect(policy.allowedFeedServers).toEqual([]);
   });
 
   it('reads a file saved with a byte-order mark', () => {

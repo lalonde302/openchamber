@@ -1,13 +1,14 @@
-# Shared Guards Documentation
+# Shared Server Helpers
 
 ## Purpose
 
-`packages/web/server/lib/shared/guards.js` holds the small value predicates and
-coercions that several feature modules used to define privately. It is neutral:
-it knows nothing about git, OpenCode, projects, or any other domain, and it
-imports nothing. Consolidating the copies means a value can no longer be a
-string on one route and not a string on another because two files spelled the
-check differently.
+`packages/web/server/lib/shared/` holds the small pieces several feature
+modules used to define privately: value predicates and coercions in
+`guards.js`, and the SQLite opener in `sqlite.js`. Both are neutral: they know
+nothing about git, OpenCode, projects, or any other domain, and they import
+nothing from a feature module. Consolidating the copies means a value can no
+longer be a string on one route and not a string on another because two files
+spelled the check differently.
 
 Only the dominant, behavior-defining spelling of each guard belongs here.
 Variants that answer differently for real inputs stay with their owner.
@@ -88,7 +89,20 @@ the shared functions, so existing importers are unaffected:
 - Add a predicate here only when two or more feature modules need the exact
   same behavior. If a caller needs a stricter or looser answer, keep the
   variant local and name the difference in a comment.
-- Do not add feature imports to this module. It must stay free of domain
-  dependencies so every runtime can safely depend on it.
+- Do not add feature imports to either module. They must stay free of domain
+  dependencies so every runtime can safely depend on them.
 - When a guard's answer changes, update the behavior matrix test beside this
   file; the test is the contract.
+
+## SQLite opener
+
+`sqlite.js` opens a connection from the runtime's builtin: `node:sqlite` on
+Node and Electron, `bun:sqlite` on Bun. `loadSqliteOpener()` answers a function
+that takes a database path, or `null` when neither builtin exists, and the
+caller decides what to do without one. The returned connection exposes `exec`,
+`all`, `get`, `run`, a `transaction(work)` helper that wraps `BEGIN`/`COMMIT`
+with a rollback on failure, and `close`. Statements are prepared once per SQL
+string, so a hot insert path does not parse the same SQL again on every call.
+
+A feature module owns its file, schema and rows; this module owns only how a
+connection is made.

@@ -37,10 +37,18 @@ const memoryStore = () => {
   return openFeedStore(open(':memory:'), { now: () => NOW });
 };
 
-const openCodeClient = ({ sessionsRef, messages = [], listFails = false, messagesFail = false, sessionPages = null, messagesBySession = null, actions = {} }) => {
+const openCodeClient = ({ sessionsRef, messages = [], listFails = false, messagesFail = false, sessionPages = null, messagesBySession = null, actions = {}, catalogs = {}, createFails = false, promptFails = false }) => {
   let pageIndex = 0;
   return {
     session: {
+      create: async (input) => {
+        actions.create?.(input);
+        if (createFails) throw new Error('session create failed');
+        return { id: 'ses_card' };
+      },
+      remove: async (input) => {
+        actions.remove?.(input);
+      },
       list: async () => {
         if (listFails) throw new Error('opencode is down');
         if (sessionPages) {
@@ -60,8 +68,15 @@ const openCodeClient = ({ sessionsRef, messages = [], listFails = false, message
       },
       prompt: async (input) => {
         actions.prompt?.(input);
+        if (promptFails) throw new Error('session prompt failed');
         return { info: { id: 'msg_sent' } };
       },
+    },
+    model: {
+      list: async () => ({ data: catalogs.models ?? [] }),
+    },
+    agent: {
+      list: async () => ({ data: catalogs.agents ?? [] }),
     },
     message: {
       list: async ({ sessionID, limit }) => {
@@ -87,6 +102,13 @@ const harness = ({
   ideaStore = null,
   answerStore = null,
   delegatedStore = null,
+  selectionFeedbackStore = null,
+  projects = [],
+  defaultDirectory = '/work/openchamber',
+  catalogs = {},
+  createFails = false,
+  promptFails = false,
+  emitSessionCreated = null,
   pending = null,
   feedStore = memoryStore(),
 } = {}) => {
@@ -96,6 +118,9 @@ const harness = ({
     describeCalls: [],
     agentSwitches: [],
     prompts: [],
+    sessionCreates: [],
+    sessionRemoves: [],
+    sessionCreatedEvents: [],
     engagementEvents: [],
     sessionsRef: { current: sessions },
     store,
@@ -125,6 +150,10 @@ const harness = ({
     ideaStore,
     answerStore,
     delegatedStore,
+    selectionFeedbackStore,
+    listConfiguredProjects: async () => projects,
+    getDefaultDirectory: () => defaultDirectory,
+    emitSessionCreatedEvent: (event) => { state.sessionCreatedEvents.push(event); emitSessionCreated?.(event); },
     readPendingRequests: () => pending ?? {},
     engagementStore: engagement
       ? {
@@ -140,9 +169,14 @@ const harness = ({
       listFails,
       messagesFail,
       sessionPages,
+      catalogs,
+      createFails,
+      promptFails,
       actions: {
         switchAgent: (input) => state.agentSwitches.push(input),
         prompt: (input) => state.prompts.push(input),
+        create: (input) => state.sessionCreates.push(input),
+        remove: (input) => state.sessionRemoves.push(input),
       },
     }),
     now: () => NOW,
@@ -1261,7 +1295,20 @@ describe('createCard', () => {
     },
   });
 
-  const authoredAnswer = () => JSON.stringify({ title: 'The note becomes a card', body: 'What the reader wrote now stands on its own.' });
+  const authoredAnswer = (startSession = true) => JSON.stringify({
+    title: 'The note becomes a card',
+    body: 'What the reader wrote now stands on its own.',
+    startSession,
+  });
+  const setupAnswer = ({ projectId = '', modelProviderID = '', modelID = '', agent = '' } = {}) => (input) => {
+    if (input.system?.includes('which configured project')) {
+      return { text: JSON.stringify({ projectId }) };
+    }
+    if (input.system?.includes('model and agent that should start')) {
+      return { text: JSON.stringify({ modelProviderID, modelID, agent }) };
+    }
+    return { text: authoredAnswer(true) };
+  };
 
   it('writes one card from the note alone and answers with the refreshed list', async () => {
     const delegatedStore = memoryDelegatedStore();
@@ -1276,7 +1323,7 @@ describe('createCard', () => {
       labelKey: 'feed.authored.kicker',
       title: 'The note becomes a card',
       body: 'What the reader wrote now stands on its own.',
-      sessionId: '',
+      sessionId: 'ses_card',
       canPost: false,
       canShowMedia: false,
     });
@@ -1284,7 +1331,68 @@ describe('createCard', () => {
     expect(state.generateCalls[0].prompt).toContain('A thought to keep');
     expect(state.generateCalls[0].prompt).not.toContain('Ship the feed');
     expect(state.generateCalls).toHaveLength(1);
+    expect(state.sessionCreates).toHaveLength(1);
+    expect(state.sessionCreates[0]).toMatchObject({ title: 'The note becomes a card', location: { directory: '/work/openchamber' } });
+    expect(state.prompts).toEqual([{ sessionID: 'ses_card', text: 'A thought to keep' }]);
+    expect(state.sessionCreatedEvents).toMatchObject([{ sessionID: 'ses_card', directory: '/work/openchamber' }]);
     expect(state.store.readCards([result.card.id]).has(result.card.id)).toBe(true);
+  });
+
+  it('keeps a card-only note out of sessions and setup calls', async () => {
+    const delegatedStore = memoryDelegatedStore();
+    const { runtime, state } = harness({
+      sessions: [session()],
+      delegatedStore,
+      selectionFeedbackStore: {
+        recent: async () => { throw new Error('feedback should not be read'); },
+        record: async () => ({}),
+      },
+      projects: [{ id: 'proj_feed', path: '/work/openchamber', label: 'Feed app' }],
+      catalogs: {
+        models: [{ providerID: 'opencode', id: 'big-pickle', name: 'Big Pickle' }],
+        agents: [{ id: 'build', name: 'Build' }],
+      },
+      generated: { text: authoredAnswer(false) },
+    });
+    const result = await runtime.createCard('A thought to keep');
+    expect(result.card).toMatchObject({
+      labelKey: 'feed.authored.kicker',
+      title: 'The note becomes a card',
+      body: 'What the reader wrote now stands on its own.',
+      sessionId: '',
+      canPost: false,
+      canShowMedia: false,
+    });
+    expect(result.card.selection).toBeUndefined();
+    expect(result.card.sources).toBeUndefined();
+    expect(state.generateCalls).toHaveLength(1);
+    expect(state.sessionCreates).toEqual([]);
+    expect(state.prompts).toEqual([]);
+    expect(state.sessionCreatedEvents).toEqual([]);
+    const stored = await delegatedStore.read();
+    expect(stored.cards).toHaveLength(1);
+    expect(stored.cards[0]).toMatchObject({ id: result.card.id, askable: false });
+    expect(stored.cards[0].sources).toEqual([]);
+    expect(stored.cards[0].selection).toBeUndefined();
+  });
+
+  it('treats a missing or unreadable start-session decision as card-only', async () => {
+    const missing = harness({
+      delegatedStore: memoryDelegatedStore(),
+      generated: { text: JSON.stringify({ title: 'A title', body: 'A body' }) },
+    });
+    const missingResult = await missing.runtime.createCard('A thought');
+    expect(missing.state.generateCalls).toHaveLength(1);
+    expect(missing.state.sessionCreates).toEqual([]);
+    expect(missingResult.card.sessionId).toBe('');
+
+    const unreadable = harness({
+      delegatedStore: memoryDelegatedStore(),
+      generated: { text: JSON.stringify({ title: 'A title', body: 'A body', startSession: 'true' }) },
+    });
+    const unreadableResult = await unreadable.runtime.createCard('A thought');
+    expect(unreadable.state.sessionCreates).toEqual([]);
+    expect(unreadableResult.card.sessionId).toBe('');
   });
 
   it('keeps the card usable when the feed list cannot be rebuilt', async () => {
@@ -1329,6 +1437,131 @@ describe('createCard', () => {
 
     const partial = harness({ delegatedStore: memoryDelegatedStore(), generated: { text: JSON.stringify({ title: 'Only a title' }) } });
     await expectStatus(partial.runtime.createCard('A note'), 502, 'feed-generation-failed');
+  });
+
+  it('deduces project, model and agent from feedback and sends the note verbatim', async () => {
+    const delegatedStore = memoryDelegatedStore();
+    const feedbackStore = {
+      recent: async () => [{
+        cardId: 'authored-earlier',
+        kept: false,
+        note: 'An earlier note about the feed',
+        selection: { projectId: 'proj_feed', directory: '/work/openchamber', projectLabel: 'Feed app', model: null, agent: { id: 'build', name: 'Build' } },
+      }],
+      record: async () => ({}),
+    };
+    const { runtime, state } = harness({
+      delegatedStore,
+      selectionFeedbackStore: feedbackStore,
+      projects: [{ id: 'proj_feed', path: '/work/openchamber', label: 'Feed app' }],
+      catalogs: {
+        models: [{ providerID: 'opencode', id: 'big-pickle', name: 'Big Pickle' }],
+        agents: [{ id: 'build', name: 'Build' }],
+      },
+      generated: setupAnswer({ projectId: 'proj_feed', modelProviderID: 'opencode', modelID: 'big-pickle', agent: 'build' }),
+    });
+    const result = await runtime.createCard('Plan the next feed change');
+    expect(state.generateCalls).toHaveLength(3);
+    expect(state.generateCalls.some((call) => call.prompt.includes('An earlier note about the feed'))).toBe(true);
+    expect(state.sessionCreates[0]).toMatchObject({
+      location: { directory: '/work/openchamber' },
+      model: { providerID: 'opencode', id: 'big-pickle' },
+      agent: 'build',
+    });
+    expect(state.prompts).toEqual([{ sessionID: 'ses_card', text: 'Plan the next feed change' }]);
+    expect(result.card.selection).toMatchObject({
+      projectId: 'proj_feed',
+      directory: '/work/openchamber',
+      projectLabel: 'Feed app',
+      model: { providerID: 'opencode', id: 'big-pickle' },
+      agent: { id: 'build', name: 'Build' },
+    });
+  });
+
+  it('falls back to defaults when a deduced choice is not in the catalogues', async () => {
+    const { runtime, state } = harness({
+      delegatedStore: memoryDelegatedStore(),
+      projects: [{ id: 'proj_feed', path: '/work/openchamber', label: 'Feed app' }],
+      catalogs: {
+        models: [{ providerID: 'opencode', id: 'big-pickle', name: 'Big Pickle' }],
+        agents: [{ id: 'build', name: 'Build' }],
+      },
+      generated: setupAnswer({ projectId: 'missing', modelProviderID: 'opencode', modelID: 'missing', agent: 'missing' }),
+    });
+    await runtime.createCard('A note');
+    expect(state.sessionCreates[0]).toMatchObject({ location: { directory: '/work/openchamber' } });
+    expect(state.sessionCreates[0]).not.toHaveProperty('model');
+    expect(state.sessionCreates[0]).not.toHaveProperty('agent');
+  });
+
+  it('removes the session when the first prompt fails and stores no card', async () => {
+    const delegatedStore = memoryDelegatedStore();
+    const { runtime, state } = harness({
+      delegatedStore,
+      promptFails: true,
+      generated: { text: authoredAnswer() },
+    });
+    await expect(runtime.createCard('A note')).rejects.toThrow('session prompt failed');
+    expect(state.sessionRemoves).toEqual([{ sessionID: 'ses_card' }]);
+    expect(state.sessionCreatedEvents).toEqual([]);
+    await expect(delegatedStore.read()).resolves.toMatchObject({ cards: [] });
+  });
+
+  it('removes the session when the card store fails', async () => {
+    const delegatedStore = {
+      read: async () => ({ cards: [] }),
+      add: async () => { throw new Error('store down'); },
+      touch: async () => null,
+    };
+    const { runtime, state } = harness({
+      delegatedStore,
+      generated: { text: authoredAnswer() },
+    });
+    await expect(runtime.createCard('A note')).rejects.toThrow('store down');
+    expect(state.sessionRemoves).toEqual([{ sessionID: 'ses_card' }]);
+    expect(state.sessionCreatedEvents).toEqual([]);
+  });
+
+  it('records a Keep or Change answer for later cards', async () => {
+    const recorded = [];
+    const selectionFeedbackStore = {
+      recent: async () => [],
+      record: async (entry) => { recorded.push(entry); return entry; },
+    };
+    const delegatedStore = memoryDelegatedStore();
+    const { runtime } = harness({
+      delegatedStore,
+      selectionFeedbackStore,
+      generated: { text: authoredAnswer() },
+    });
+    const created = await runtime.createCard('A note');
+    const selection = { ...created.card.selection, agent: { id: 'build', name: 'Build' } };
+    await runtime.recordSelectionFeedback(created.card.id, { kept: false, selection });
+    expect(recorded).toMatchObject([{
+      cardId: created.card.id,
+      kept: false,
+      note: 'What the reader wrote now stands on its own.',
+      selection,
+    }]);
+  });
+
+  it('offers bounded picker options for a project', async () => {
+    const { runtime } = harness({
+      projects: [
+        { id: 'proj_feed', path: '/work/openchamber', label: 'Feed app' },
+        { id: 'proj_notes', path: '/work/notes', label: 'Notes' },
+      ],
+      catalogs: {
+        models: [{ providerID: 'opencode', id: 'big-pickle', name: 'Big Pickle' }],
+        agents: [{ id: 'build', name: 'Build' }],
+      },
+    });
+    await expect(runtime.selectionOptions({ projectId: 'proj_notes' })).resolves.toMatchObject({
+      projects: [{ id: 'proj_feed' }, { id: 'proj_notes' }],
+      models: [{ providerID: 'opencode', id: 'big-pickle' }],
+      agents: [{ id: 'build' }],
+      selection: { projectId: 'proj_notes', directory: '/work/notes' },
+    });
   });
 
 });

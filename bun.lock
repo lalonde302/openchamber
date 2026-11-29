@@ -105,6 +105,32 @@
         "node-abi": "^4.33.0",
       },
     },
+    "packages/feed": {
+      "name": "@openchamber/feed",
+      "version": "2.3.2",
+      "dependencies": {
+        "@openchamber/ui": "workspace:*",
+        "@opencode/client": "2.0.28",
+        "express": "^5.1.0",
+        "react": "^19.1.1",
+        "react-dom": "^19.1.1",
+      },
+      "devDependencies": {
+        "happy-dom": "18.0.1",
+        "vitest": "^4.1.4",
+      },
+    },
+    "packages/feed-desktop": {
+      "name": "@openchamber/feed-desktop",
+      "version": "0.1.0",
+      "dependencies": {
+        "@openchamber/web": "workspace:*",
+      },
+      "devDependencies": {
+        "electron": "^43.7.0",
+        "electron-builder": "^26.0.0",
+      },
+    },
     "packages/mobile": {
       "name": "@openchamber/mobile",
       "version": "1.13.2",
@@ -1062,6 +1088,10 @@
     "@openchamber/example-tasks-demo": ["@openchamber/example-tasks-demo@workspace:packages/sdk/examples/tasks-demo"],
 
     "@openchamber/example-tools-only": ["@openchamber/example-tools-only@workspace:packages/sdk/examples/tools-only"],
+
+    "@openchamber/feed": ["@openchamber/feed@workspace:packages/feed"],
+
+    "@openchamber/feed-desktop": ["@openchamber/feed-desktop@workspace:packages/feed-desktop"],
 
     "@openchamber/mobile": ["@openchamber/mobile@workspace:packages/mobile"],
 

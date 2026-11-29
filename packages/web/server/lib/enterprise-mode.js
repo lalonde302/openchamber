@@ -57,6 +57,9 @@ import { z } from 'zod';
  *   to start on a network address and drops connections from other machines
  *   (`../index.js`); the desktop shell binds loopback (`packages/electron`).
  *   Pairing a device then goes through a pinned relay only.
+ * - The Supabase video webhook (`/api/feed/supabase-video`) is refused before
+ *   its signature is read. It is an inbound request from an outside service and
+ *   opens a way into this machine; existing recording cards still render.
  * - Extensions that could send what they see elsewhere (`network`, `origins`,
  *   `service`) install and run only from a Git repository the administrator
  *   listed (`allowedExtensions` / `OPENCHAMBER_ALLOWED_EXTENSIONS`), or from a
@@ -73,6 +76,13 @@ import { z } from 'zod';
  * (`hideBuiltinSkillCatalogs`), with or without enterprise mode, so the only
  * catalogs on offer are the ones the organization added
  * (`skills-catalog/curated-sources.js`, `packages/vscode/src/skillsCatalog.ts`).
+ *
+ * The file can pin the OpenChamber servers the standalone Feed app may connect
+ * to (`allowedFeedServers`). In enterprise mode a server outside that list is
+ * refused before any card or comment crosses the boundary; an empty list
+ * refuses every server. The app reads the same policy file in its main process
+ * (`packages/feed-desktop/connection-policy.mjs`). There is no environment
+ * variable for this pin, since a user could set one themselves.
  *
  * The VS Code extension host, which runs no OpenChamber server, reads the
  * same policy through this module for the parts it has (provider connection,
@@ -114,6 +124,8 @@ const policyFileSchema = z.object({
   jev: z.object({ url: optionalText, model: optionalText, apiKey: optionalText }).optional(),
   opencodeBinary: optionalText,
   hideBuiltinSkillCatalogs: z.boolean().optional(),
+  // File only, like the CLI pin: a user-set variable must not widen it.
+  allowedFeedServers: z.array(z.string().trim().min(1)).max(200).optional(),
 }).refine((policy) => !policy.jev || policy.jev.url || (!policy.jev.model && !policy.jev.apiKey), {
   message: '"jev" needs a "url"',
   path: ['jev'],
@@ -134,7 +146,7 @@ const parsePolicyFile = (text) => {
     const field = issue.path.length > 0 ? `"${issue.path.join('.')}": ` : '';
     throw new Error(`${field}${issue.message}`);
   }
-  const { enterpriseMode, organization, relayUrl, allowNetworkAccess, allowedExtensions, allowLocalExtensions, jev, opencodeBinary, hideBuiltinSkillCatalogs } = parsed.data;
+  const { enterpriseMode, organization, relayUrl, allowNetworkAccess, allowedExtensions, allowLocalExtensions, jev, opencodeBinary, hideBuiltinSkillCatalogs, allowedFeedServers } = parsed.data;
   return {
     enterpriseMode: enterpriseMode === true,
     organization: organization ?? null,
@@ -145,6 +157,7 @@ const parsePolicyFile = (text) => {
     jev: jev?.url ? { url: jev.url, model: jev.model ?? null, apiKey: jev.apiKey ?? null } : undefined,
     opencodeBinary: opencodeBinary ?? null,
     hideBuiltinSkillCatalogs: hideBuiltinSkillCatalogs === true,
+    allowedFeedServers: allowedFeedServers ?? [],
   };
 };
 
@@ -217,6 +230,7 @@ export const readEnterprisePolicy = (options = {}) => {
       opencodeBinary: null,
       // Fails closed like the rest: a broken policy offers no catalog it might have hidden.
       hideBuiltinSkillCatalogs: true,
+      allowedFeedServers: [],
     };
   }
 
@@ -253,6 +267,7 @@ export const readEnterprisePolicy = (options = {}) => {
     opencodeBinary: fromFile?.opencodeBinary ?? null,
     // File only, in or out of enterprise mode, for the same reason.
     hideBuiltinSkillCatalogs: fromFile?.hideBuiltinSkillCatalogs === true,
+    allowedFeedServers: fromFile?.allowedFeedServers ?? [],
   };
 };
 

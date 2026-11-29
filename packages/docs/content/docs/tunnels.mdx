@@ -109,6 +109,7 @@ openchamber tunnel stop --port 3000
 - one active tunnel per OpenChamber instance (port)
 - starting a new mode/provider on same instance replaces previous tunnel
 - generating a new connect link revokes previous unused one
+- by default a public origin accepts only the one-time connect link. Set `OPENCHAMBER_TUNNEL_PASSWORD_LOGIN=1` before starting the server to use the UI password instead. The public URL then shows a password form, so use a strong password. Paired device tokens and active tunnel sessions keep working.
 - tunnel auto-start preserves server flags like `--ui-password` and `--api-only` in the instance settings used by restart/update flows
 
 ## Related

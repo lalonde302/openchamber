@@ -2293,6 +2293,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.layoutAnimationsInfo": "A barra lateral, os painéis ao redor do chat e o cartão de status do trabalho deslizam ao abrir e fechar. Desative para mostrá-los e ocultá-los na hora.",
   "settings.openchamber.visual.field.openLinksInBrowserPanel": "Abrir links no navegador integrado",
   "settings.openchamber.visual.field.openLinksInBrowserPanelInfo": "Os links do chat abrem em uma aba do navegador ao lado do chat. Cmd+clique ou Ctrl+clique os abre no seu navegador padrão.",
+  'settings.openchamber.visual.field.browserBackdrop': 'Navegador atrás do chat',
+  'settings.openchamber.visual.field.browserBackdropInfo': 'Mantenha a aba ativa do navegador atrás do chat. O chat fica translúcido e pode ser ocultado para usar a página livremente.',
   "settings.openchamber.visual.field.openTrackerLinksOnBoard": "Abrir issues e pull requests no OpenChamber",
   "settings.openchamber.visual.field.openTrackerLinksOnBoardInfo": "Links para issues, pull requests e merge requests do GitHub e do GitLab e para issues do Linear abrem no quadro Issues e PRs quando o projeto deles está aberto aqui. Cmd+clique ou Ctrl+clique abre o próprio link.",
   "settings.openchamber.visual.field.fileTreeSide": "Lado da árvore de arquivos",

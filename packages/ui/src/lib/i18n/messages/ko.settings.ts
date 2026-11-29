@@ -2293,6 +2293,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.layoutAnimationsInfo': '사이드바, 채팅 주변 패널, 작업 상태 카드가 열리고 닫힐 때 미끄러지듯 움직입니다. 끄면 즉시 표시되고 사라집니다.',
   'settings.openchamber.visual.field.openLinksInBrowserPanel': '내장 브라우저에서 링크 열기',
   'settings.openchamber.visual.field.openLinksInBrowserPanelInfo': '채팅의 링크가 채팅 옆 브라우저 탭에서 열립니다. Cmd+클릭 또는 Ctrl+클릭하면 기본 브라우저에서 열립니다.',
+  'settings.openchamber.visual.field.browserBackdrop': '채팅 뒤에 브라우저 표시',
+  'settings.openchamber.visual.field.browserBackdropInfo': '활성 브라우저 탭을 채팅 뒤에 둡니다. 채팅은 반투명하게 유지되며 숨기면 페이지를 그대로 사용할 수 있습니다.',
   'settings.openchamber.visual.field.openTrackerLinksOnBoard': '이슈와 풀 리퀘스트를 OpenChamber에서 열기',
   'settings.openchamber.visual.field.openTrackerLinksOnBoardInfo': 'GitHub와 GitLab의 이슈, 풀 리퀘스트, 머지 리퀘스트, Linear 이슈 링크는 해당 프로젝트가 여기에서 열려 있으면 이슈와 PR 보드에서 열립니다. Cmd+클릭 또는 Ctrl+클릭하면 링크 자체가 열립니다.',
   'settings.openchamber.visual.field.fileTreeSide': '파일 트리 위치',

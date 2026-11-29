@@ -38,6 +38,9 @@
       "@openchamber/ui/*": [
         "../ui/src/*"
       ],
+      "@openchamber/feed/*": [
+        "../feed/*"
+      ],
       "@openchamber/web/*": [
         "./src/*"
       ]

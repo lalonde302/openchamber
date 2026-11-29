@@ -1,0 +1,19 @@
+# Builds the Cloud Run image for OpenChamber.
+# The web bundle peaks near 6 GB of memory, which the default worker cannot
+# hold, so the build runs on a high-CPU machine with a larger disk.
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '--file=Dockerfile.cloudrun'
+      - '--tag=${_IMAGE}'
+      - '.'
+
+images:
+  - '${_IMAGE}'
+
+options:
+  machineType: 'E2_HIGHCPU_8'
+  diskSizeGb: '100'
+
+timeout: '3600s'

@@ -1,9 +1,26 @@
+import { isEnterpriseMode } from '../enterprise-mode.js';
 import { registerFsRoutes } from '../fs/routes.js';
 import { registerEnvironmentRoutes } from '../environment/routes.js';
 import { registerQuotaRoutes } from '../quota/routes.js';
 import { registerSmallModelRoutes } from '../small-model/routes.js';
 import { registerWalkthroughRoutes } from '../walkthrough/routes.js';
 import { registerSessionGoalRoutes } from '../session-goal/routes.js';
+import { readObjective } from '../session-goal/objectives.js';
+// The feed ships as a private package; web build stages it into
+// server/feed-generated/ (see scripts/stage-feed.mjs) so the published
+// tarball stays self-contained.
+import {
+  createFeedRuntime,
+  createEngagementStore,
+  createIdeaStore,
+  createAnswerStore,
+  createDelegatedStore,
+  createSelectionFeedbackStore,
+  createSupabaseVideoIngest,
+  createFeedDelegator,
+  createFeedStore,
+  registerFeedRoutes,
+} from '../../feed-generated/index.js';
 import { registerSourceControlRoutes } from '../source-control/routes.js';
 import { registerLinearRoutes } from '../linear/routes.js';
 import { registerGuestRoutes } from '../guests/routes.js';
@@ -250,6 +267,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       scheduledTasksRuntime,
       scheduledTaskService,
       openChamberSessionService,
+      persistSessionMetadataPatch,
       openChamberControlService,
       waitForOpenCodeReady,
       getOpenChamberEventClients,
@@ -260,6 +278,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       messageQueueRuntime,
       routingRuntime,
       globalEventHub,
+      readPendingRequests,
       openchamberVersion,
     } = routeDependencies;
 
@@ -400,6 +419,55 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     registerQuotaRoutes(app, { getQuotaProviders });
     registerSmallModelRoutes(app, { getSmallModelService });
     registerSessionGoalRoutes(app);
+    // The feed surface: cards from live sessions, pending questions, and
+    // generated suggestions, with each card's update, related threads and
+    // replies generated on demand through the small-model chain.
+    const feedStore = createFeedStore({ dataDir: openchamberDataDir });
+    const delegatedStore = createDelegatedStore({ dataDir: openchamberDataDir });
+    const supabaseVideo = createSupabaseVideoIngest({ delegatedStore });
+    registerFeedRoutes(app, {
+      feedRuntime: createFeedRuntime({
+        buildOpenCodeUrl,
+        getOpenCodeAuthHeaders,
+        getSmallModelService,
+        archiveStore: openChamberSessionService?.archiveStore ?? null,
+        feedStore,
+        readObjective,
+        engagementStore: createEngagementStore({ dataDir: openchamberDataDir }),
+        ideaStore: createIdeaStore({ dataDir: openchamberDataDir }),
+        answerStore: createAnswerStore({ dataDir: openchamberDataDir }),
+        delegatedStore,
+        selectionFeedbackStore: createSelectionFeedbackStore({ dataDir: openchamberDataDir }),
+        listConfiguredProjects,
+        getDefaultDirectory,
+        emitSessionCreatedEvent,
+        readPendingRequests,
+        supabaseVideo,
+      }),
+      isEnterpriseMode,
+    });
+    // The feed's delegator: finished turns ping it through the same hub every
+    // other server-side consumer reads. It stays off until Settings turns it on.
+    // Unreadable settings keep it off.
+    const readFeedDelegatorEnabled = async () => {
+      try {
+        const settings = await readSettingsFromDisk();
+        return { enabled: settings?.feedDelegatorEnabled === true };
+      } catch {
+        return { enabled: false };
+      }
+    };
+    createFeedDelegator({
+      globalEventHub,
+      buildOpenCodeUrl,
+      getOpenCodeAuthHeaders,
+      getSmallModelService,
+      delegatedStore,
+      feedStore,
+      readObjective,
+      isSessionArchived: (sessionID) => openChamberSessionService?.archiveStore?.isArchived(sessionID) === true,
+      getTargets: readFeedDelegatorEnabled,
+    }).start();
     const gitBinary = resolveGitBinaryForSpawn();
     const gitlabAuthStore = createSourceControlAuthStore({
       filePath: path.join(openchamberDataDir, 'source-control-auth.json'),

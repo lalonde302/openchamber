@@ -941,6 +941,8 @@ interface UIStore {
   streamingAutoFollowEnabled: boolean;
   sessionRecapEnabled: boolean;
   sessionSuggestionEnabled: boolean;
+  /** The feed's card delegator: session signals may write a card. Server-side, so it is off in VS Code. */
+  feedDelegatorEnabled: boolean;
   /** The "In work" sidebar block, the Track / Done actions, and sessions going in on a sent message. */
   sessionWorkEnabled: boolean;
   /** Let Jev offer an AI review or a walkthrough after a turn that changed the project. */
@@ -969,6 +971,10 @@ interface UIStore {
   layoutAnimations: boolean;
   /** Plain clicks on links in chat open in the built-in browser panel (desktop only). */
   openLinksInBrowserPanel: boolean;
+  /** When enabled, the active browser surface renders behind the chat with the chat translucent and the history hideable. */
+  browserBackdropEnabled: boolean;
+  /** Whether the chat history is hidden so input reaches the page behind. */
+  chatHistoryHidden: boolean;
   /** Plain clicks on issue, PR and Linear links in chat open them on the issues and PRs board. */
   openTrackerLinksOnBoard: boolean;
   autoDeleteAfterDays: number;
@@ -1223,6 +1229,7 @@ interface UIStore {
   setStreamingAutoFollowEnabled: (value: boolean) => void;
   setSessionRecapEnabled: (value: boolean) => void;
   setSessionSuggestionEnabled: (value: boolean) => void;
+  setFeedDelegatorEnabled: (value: boolean) => void;
   setSessionWorkEnabled: (value: boolean) => void;
   setSessionReviewOfferEnabled: (value: boolean) => void;
   setSessionGoalEnabled: (value: boolean) => void;
@@ -1240,6 +1247,10 @@ interface UIStore {
   setConfirmFileTreeMove: (value: boolean) => void;
   setLayoutAnimations: (value: boolean) => void;
   setOpenLinksInBrowserPanel: (value: boolean) => void;
+  /** Turns the browser-behind-chat feature on or off; off also restores the history. */
+  setBrowserBackdropEnabled: (value: boolean) => void;
+  /** Hides the chat history so input reaches the page behind it. */
+  setChatHistoryHidden: (value: boolean) => void;
   setOpenTrackerLinksOnBoard: (value: boolean) => void;
   setFileTreeSide: (side: 'left' | 'right') => void;
   setAutoDeleteAfterDays: (days: number) => void;
@@ -1444,6 +1455,7 @@ export const useUIStore = create<UIStore>()(
         streamingAutoFollowEnabled: true,
         sessionRecapEnabled: true,
         sessionSuggestionEnabled: true,
+        feedDelegatorEnabled: false,
         sessionWorkEnabled: true,
         sessionReviewOfferEnabled: false,
         sessionGoalEnabled: true,
@@ -1460,6 +1472,8 @@ export const useUIStore = create<UIStore>()(
         confirmFileTreeMove: true,
         layoutAnimations: true,
         openLinksInBrowserPanel: false,
+        browserBackdropEnabled: false,
+        chatHistoryHidden: false,
         openTrackerLinksOnBoard: true,
         autoDeleteAfterDays: 30,
         sessionRetentionAction: 'archive',
@@ -2460,6 +2474,10 @@ export const useUIStore = create<UIStore>()(
           set({ sessionSuggestionEnabled: value });
         },
 
+        setFeedDelegatorEnabled: (value) => {
+          set({ feedDelegatorEnabled: value });
+        },
+
         setSessionWorkEnabled: (value) => {
           set({ sessionWorkEnabled: value });
         },
@@ -2527,6 +2545,14 @@ export const useUIStore = create<UIStore>()(
 
         setOpenLinksInBrowserPanel: (value) => {
           set({ openLinksInBrowserPanel: value });
+        },
+        setBrowserBackdropEnabled: (value: boolean) => {
+          // Turning the feature off must not leave the transcript hidden with no
+          // browser behind it; the toggle lives with the browser surface.
+          set(value ? { browserBackdropEnabled: true } : { browserBackdropEnabled: false, chatHistoryHidden: false });
+        },
+        setChatHistoryHidden: (value: boolean) => {
+          set({ chatHistoryHidden: value });
         },
 
         setOpenTrackerLinksOnBoard: (value) => {
@@ -3518,6 +3544,7 @@ export const useUIStore = create<UIStore>()(
           streamingAutoFollowEnabled: state.streamingAutoFollowEnabled,
           sessionRecapEnabled: state.sessionRecapEnabled,
           sessionSuggestionEnabled: state.sessionSuggestionEnabled,
+          feedDelegatorEnabled: state.feedDelegatorEnabled,
           sessionWorkEnabled: state.sessionWorkEnabled,
           sessionReviewOfferEnabled: state.sessionReviewOfferEnabled,
           sessionGoalEnabled: state.sessionGoalEnabled,
@@ -3534,6 +3561,7 @@ export const useUIStore = create<UIStore>()(
           confirmFileTreeMove: state.confirmFileTreeMove,
           layoutAnimations: state.layoutAnimations,
           openLinksInBrowserPanel: state.openLinksInBrowserPanel,
+          browserBackdropEnabled: state.browserBackdropEnabled,
           openTrackerLinksOnBoard: state.openTrackerLinksOnBoard,
           autoDeleteAfterDays: state.autoDeleteAfterDays,
           sessionRetentionAction: state.sessionRetentionAction,

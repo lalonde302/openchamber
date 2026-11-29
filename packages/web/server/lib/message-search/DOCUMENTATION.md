@@ -47,9 +47,9 @@ after another in the order asked.
 
 ## Ownership
 
-- `sqlite.js` opens the builtin SQLite (`node:sqlite` on Node and Electron,
-  `bun:sqlite` on Bun). No dependency; without either the runtime reports
-  itself unavailable and the route answers 503.
+- The shared `../shared/sqlite.js` opens the builtin SQLite (`node:sqlite` on
+  Node and Electron, `bun:sqlite` on Bun). No dependency; without either the
+  runtime reports itself unavailable and the route answers 503.
 - `store.js` owns the file `<dataDir>/message-search.sqlite`: `sessions`,
   `messages`, and an external-content FTS5 index with the trigram tokenizer
   (any 3+ characters inside a word, any script, case-insensitive). The schema

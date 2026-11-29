@@ -8,7 +8,8 @@ import { isInsideOpenPopup, isTopmostBackLayer, registerBackLayer } from '@/lib/
 
 interface MobileOverlayPanelProps {
   open: boolean;
-  title: string;
+  /** The panel's accessible name and header. A comment sheet may go without one. */
+  title?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -136,7 +137,7 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
         entered ? 'opacity-100' : 'opacity-0',
       )}
       role="dialog"
-      aria-label={title}
+      aria-label={title ?? 'OpenChamber'}
       aria-modal="true"
       onClick={onClose}
       // The panel centers over the CHAT column, not the whole app: on a tablet
@@ -179,7 +180,7 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
 
           return (
             <div className="flex items-center justify-between px-3 py-2 border-b border-border/40">
-              <h2 className="typography-ui-label font-semibold text-foreground">{title}</h2>
+              {title ? <h2 className="typography-ui-label font-semibold text-foreground">{title}</h2> : <span />}
               {closeButton}
             </div>
           );

@@ -125,7 +125,7 @@ describe('guest toast buttons', () => {
     await click('Copy');
     await act(async () => {
       useI18nStore.getState().setLocale('uk');
-      for (let attempt = 0; attempt < 50 && !useI18nStore.getState().dictionary['contextPanel.plugin.toast.copied'].includes('Скопійовано'); attempt++) {
+      for (let attempt = 0; attempt < 50 && !(useI18nStore.getState().dictionary['contextPanel.plugin.toast.copied'] ?? '').includes('Скопійовано'); attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
     });

@@ -1,0 +1,29 @@
+{
+  "name": "@openchamber/feed-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone desktop app for the OpenChamber feed",
+  "author": "OpenChamber",
+  "type": "module",
+  "main": "./dist-bundle/entry.mjs",
+  "dependencies": {
+    "@openchamber/web": "workspace:*"
+  },
+  "devDependencies": {
+    "electron": "^43.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "trustedDependencies": [
+    "electron"
+  ],
+  "scripts": {
+    "dev": "bun run bundle:main && bun run build:web-assets && electron .",
+    "build:web-assets": "node ./scripts/build-web-assets.mjs",
+    "bundle:main": "bun ./scripts/bundle-main.mjs",
+    "build": "bun -e \"process.exit(0)\"",
+    "package": "bun run build:web-assets && bun run bundle:main && electron-builder --config electron-builder.json",
+    "test": "bun test",
+    "type-check": "bun -e \"process.exit(0)\"",
+    "lint": "bun -e \"process.exit(0)\""
+  }
+}

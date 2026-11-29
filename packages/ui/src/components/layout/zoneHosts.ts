@@ -15,6 +15,15 @@ type ZoneHostsState = {
   body: ZoneElements;
   /** The zone header's toolbar slot (`contextPanelHeaderSlot`). */
   headerSlot: ZoneElements;
+  /** Where a backdrop surface (browser behind chat) is mounted. */
+  backdrop: HTMLElement | null;
+  /** Whether a backdrop surface is currently in use. */
+  backdropInUse: boolean;
+  /**
+   * The zone whose active surface is the backdrop. That zone collapses while
+   * the surface is behind the chat, so it does not sit empty beside it.
+   */
+  backdropZone: ContextZone | null;
 };
 
 const EMPTY = { left: null, right: null, bottom: null } satisfies ZoneElements;
@@ -22,6 +31,9 @@ const EMPTY = { left: null, right: null, bottom: null } satisfies ZoneElements;
 export const useZoneHostsStore = create<ZoneHostsState>(() => ({
   body: EMPTY,
   headerSlot: EMPTY,
+  backdrop: null,
+  backdropInUse: false,
+  backdropZone: null,
 }));
 
 const setElement = (key: 'body' | 'headerSlot', zone: ContextZone, element: HTMLElement | null): void => {
@@ -33,3 +45,18 @@ const setElement = (key: 'body' | 'headerSlot', zone: ContextZone, element: HTML
 export const setZoneBody = (zone: ContextZone, element: HTMLElement | null): void => setElement('body', zone, element);
 
 export const setZoneHeaderSlot = (zone: ContextZone, element: HTMLElement | null): void => setElement('headerSlot', zone, element);
+
+export const setZoneBackdropHost = (element: HTMLElement | null): void => {
+  if (useZoneHostsStore.getState().backdrop === element) return;
+  useZoneHostsStore.setState({ backdrop: element });
+};
+
+export const setBackdropInUse = (inUse: boolean): void => {
+  if (useZoneHostsStore.getState().backdropInUse === inUse) return;
+  useZoneHostsStore.setState({ backdropInUse: inUse });
+};
+
+export const setBackdropZone = (zone: ContextZone | null): void => {
+  if (useZoneHostsStore.getState().backdropZone === zone) return;
+  useZoneHostsStore.setState({ backdropZone: zone });
+};

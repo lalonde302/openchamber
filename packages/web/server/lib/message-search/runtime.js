@@ -4,7 +4,7 @@ import { OpenCode } from '@opencode/client';
 import { z } from 'zod';
 
 import { createMessageSearchIndexer } from './indexer.js';
-import { loadSqliteOpener } from './sqlite.js';
+import { loadSqliteOpener } from '../shared/sqlite.js';
 import { buildSnippet, openMessageSearchStore, toMatchExpression, toSearchTerms } from './store.js';
 
 const INDEX_FILE = 'message-search.sqlite';

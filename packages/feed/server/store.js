@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { asNonEmptyString, isPlainObject, isString } from './guards.js';
 import { loadSqliteOpener } from './sqlite.js';
+import { normalizeSelection } from './selection.js';
 
 import { MAX_STORED_POSTS } from './compose.js';
 import { summarizeModelCallGroup } from './activity-summary.js';
@@ -49,6 +50,7 @@ const SCHEMA = `
     issue_url TEXT NOT NULL DEFAULT '',
     form_id TEXT NOT NULL DEFAULT '',
     fingerprint TEXT NOT NULL DEFAULT '',
+    selection_json TEXT NOT NULL DEFAULT '',
     video_object_path TEXT NOT NULL DEFAULT '',
     video_poster_path TEXT NOT NULL DEFAULT '',
     created_at_ms INTEGER NOT NULL DEFAULT 0,
@@ -152,6 +154,7 @@ const CARD_COLUMNS = {
   issue_url: "TEXT NOT NULL DEFAULT ''",
   form_id: "TEXT NOT NULL DEFAULT ''",
   fingerprint: "TEXT NOT NULL DEFAULT ''",
+  selection_json: "TEXT NOT NULL DEFAULT ''",
   video_object_path: "TEXT NOT NULL DEFAULT ''",
   video_poster_path: "TEXT NOT NULL DEFAULT ''",
   created_at_ms: 'INTEGER NOT NULL DEFAULT 0',
@@ -282,8 +285,18 @@ const parseSources = (value) => {
   return sources;
 };
 
+const parseSelection = (value) => {
+  if (!value) return null;
+  try {
+    return normalizeSelection(JSON.parse(value));
+  } catch {
+    return null;
+  }
+};
+
 const cardFromRow = (row) => {
   const createdAt = toTimestamp(row.created_at_ms);
+  const selection = parseSelection(row.selection_json);
   const card = {
     id: row.id,
     work: row.work === 1,
@@ -309,6 +322,7 @@ const cardFromRow = (row) => {
     sourceIdleAt: toTimestamp(row.source_idle_at),
     goalUpdatedAt: toTimestamp(row.goal_updated_at),
   };
+  if (selection) card.selection = selection;
   if (createdAt > 0) card.createdAt = createdAt;
   if (row.video_object_path) {
     card.video = { objectPath: row.video_object_path, posterPath: row.video_poster_path || '' };
@@ -333,6 +347,7 @@ const normalizeCard = (card) => {
     throw new Error('a card that carries a session\'s work names that session');
   }
   const issue = isPlainObject(card.issue) ? card.issue : null;
+  const selection = normalizeSelection(card?.selection);
   const sources = (Array.isArray(card.sources) ? card.sources : [])
     .map((entry) => {
       const sourceId = asNonEmptyString(entry?.id);
@@ -341,7 +356,7 @@ const normalizeCard = (card) => {
     })
     .filter(Boolean)
     .slice(0, 6);
-  return {
+  const normalized = {
     id,
     work,
     labelKey: asNonEmptyString(card?.labelKey) ?? null,
@@ -374,6 +389,8 @@ const normalizeCard = (card) => {
     sourceIdleAt: toTimestamp(card.sourceIdleAt),
     goalUpdatedAt: toTimestamp(card.goalUpdatedAt),
   };
+  if (selection) normalized.selection = selection;
+  return normalized;
 };
 
 const normalizePost = (post) => {
@@ -552,10 +569,10 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
         (id, kind, work, label_key, askable, reply_to,
          source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
          goal_status, objective_excerpt, body, answer_comment, issue_identifier, issue_title,
-         issue_url, form_id, fingerprint, video_object_path, video_poster_path, created_at_ms,
+         issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, created_at_ms,
          source_updated_at, source_idle_at, goal_updated_at,
          hidden, legacy_import_done, created_at, updated_at)
-       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          kind = '',
          work = excluded.work,
@@ -577,6 +594,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
          issue_url = excluded.issue_url,
          form_id = excluded.form_id,
          fingerprint = excluded.fingerprint,
+         selection_json = excluded.selection_json,
          video_object_path = excluded.video_object_path,
          video_poster_path = excluded.video_poster_path,
          created_at_ms = excluded.created_at_ms,
@@ -607,6 +625,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
         card.issue?.url ?? '',
         card.formId ?? '',
         card.fingerprint,
+        card.selection ? JSON.stringify(card.selection) : '',
         card.video?.objectPath ?? '',
         card.video?.posterPath ?? '',
         card.createdAt,
@@ -686,7 +705,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
       `SELECT id, work, label_key, askable, reply_to,
               source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
               goal_status, objective_excerpt, body, answer_comment, issue_identifier, issue_title,
-              issue_url, form_id, fingerprint, video_object_path, video_poster_path, created_at_ms,
+              issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, created_at_ms,
               source_updated_at, source_idle_at, goal_updated_at
        FROM feed_cards WHERE hidden = 0 AND id IN (${marks})`,
       wanted,

@@ -174,4 +174,15 @@ describe('settings search', () => {
     });
     expect(results.some((result) => result.id === 'integrations.guests')).toBe(false);
   });
+
+  test('finds the browser-behind-chat setting outside VS Code and mobile', () => {
+    for (const context of [runtimeCtx, { ...runtimeCtx, isDesktop: true, isWeb: false }]) {
+      const results = buildSettingsSearchResults({ query: 'backdrop', runtimeCtx: context, t, getPageTitle: (page) => page });
+      expect(results.find((result) => result.id === 'appearance.browser-backdrop')?.page).toBe('general');
+    }
+    for (const context of [{ ...runtimeCtx, isVSCode: true, isWeb: false }, { ...runtimeCtx, isMobile: true }]) {
+      const results = buildSettingsSearchResults({ query: 'backdrop', runtimeCtx: context, t, getPageTitle: (page) => page });
+      expect(results.some((result) => result.id === 'appearance.browser-backdrop')).toBe(false);
+    }
+  });
 });

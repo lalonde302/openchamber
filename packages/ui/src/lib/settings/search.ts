@@ -206,6 +206,14 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => ctx.isDesktop && !ctx.isMobile && !ctx.isVSCode,
   },
   {
+    id: 'appearance.browser-backdrop',
+    page: 'general',
+    titleKey: 'settings.openchamber.visual.field.browserBackdrop',
+    descriptionKey: 'settings.openchamber.visual.field.browserBackdropInfo',
+    keywords: ['browser', 'chat', 'background', 'backdrop', 'behind', 'translucent', 'page', 'preview', 'web app'],
+    isAvailable: (ctx) => !ctx.isVSCode && !ctx.isMobile,
+  },
+  {
     id: 'appearance.open-tracker-links-on-board',
     page: 'general',
     titleKey: 'settings.openchamber.visual.field.openTrackerLinksOnBoard',
@@ -272,6 +280,16 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'chat',
     titleKey: 'settings.openchamber.visual.field.sessionSuggestion',
     keywords: ['suggestion', 'assist', 'small model', 'follow up'],
+  },
+  {
+    id: 'chat.feed-delegator',
+    page: 'chat',
+    titleKey: 'settings.openchamber.visual.field.feedDelegator',
+    descriptionKey: 'settings.openchamber.visual.field.feedDelegatorInfo',
+    keywords: ['feed', 'cards', 'delegator', 'signal', 'small model'],
+    // The delegator runs on the OpenChamber server and writes into the feed,
+    // which VS Code does not ship.
+    isAvailable: (ctx) => !ctx.isVSCode,
   },
   {
     id: 'chat.session-review-offer',

@@ -4,6 +4,10 @@
     "packages/mobile/android/app/src/main/assets/public/**",
     "packages/mobile/ios/App/App/public/**",
     "packages/sdk/examples/**",
+    "packages/web/server/feed-generated/**",
+    "packages/feed-desktop/dist-bundle/**",
+    "packages/feed-desktop/dist-package/**",
+    "packages/feed-desktop/resources/feed-dist/**",
   ],
   "workspaces": {
     ".": {
@@ -29,10 +33,25 @@
         "src/**/*.{ts,tsx}"
       ]
     },
+    "packages/feed": {
+      "entry": [
+        "server/index.js",
+        "ui/renderFeedApp.tsx",
+        "ui/renderFeedDesktopApp.tsx",
+        "server/**/*.{test,spec}.{js,cjs,mjs}",
+        "ui/**/*.{test,spec}.{ts,tsx}"
+      ],
+      "project": [
+        "server/**/*.{js,mjs,cjs}",
+        "ui/**/*.{ts,tsx}"
+      ]
+    },
     "packages/web": {
       "entry": [
         "src/mobile-main.tsx",
         "src/mini-chat-main.tsx",
+        "src/feed-main.tsx",
+        "src/feed-desktop-main.tsx",
         "src/main.tsx",
         "src/sw.ts",
         "bin/**/*.{test,spec}.{js,cjs,mjs}",
@@ -43,6 +62,19 @@
         "bin/**/*.js",
         "server/**/*.{js,mjs,cjs}",
         "src/**/*.{ts,tsx}"
+      ]
+    },
+    "packages/feed-desktop": {
+      "entry": [
+        "entry.mjs",
+        "main.mjs",
+        "preload.mjs",
+        "*.{test,spec}.{js,cjs,mjs}",
+        "scripts/**/*.{js,cjs,mjs}"
+      ],
+      "project": [
+        "*.{js,cjs,mjs}",
+        "scripts/**/*.{js,cjs,mjs}"
       ]
     },
     "packages/electron": {

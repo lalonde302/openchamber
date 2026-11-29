@@ -372,6 +372,7 @@ export function SidebarHeader(props: Props): React.ReactNode {
               >
                 <Icon name="archive" className={headerActionIconClass} />
               </SidebarPageButton>
+
             </div>
             {guestPagesInline ? guestPages.map((guest) => {
               const pressed = openGuestPageId === guest.id;

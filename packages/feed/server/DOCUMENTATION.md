@@ -166,9 +166,11 @@ A delegated card is a record the delegator wrote from session signals, standing
 on its own: an id of its own, a title, a body, weak source references, and its
 own comment log. A session ending neither owns nor kills the card, and deleting
 a session leaves it standing. The record store also holds the cards the reader
-creates from a note and the cards written from uploaded videos; they carry no
-sources and their own label. Suggestions and delegated cards share the same
-chronological pool as the work cards, capped at nine.
+creates from a note and the cards written from uploaded videos; they carry their
+own label. An authored card that asks for work carries the session it started as
+its first source and is askable. A card-only note carries neither. Suggestions
+and delegated cards share the same chronological pool as the work cards, capped
+at nine.
 
 `feed-delegated.json` in the data dir holds the cards. They expire after thirty
 days of no signal, and the store keeps twenty. A missing or malformed file
@@ -177,8 +179,10 @@ after the ones before it, so a card's history reads like any work card's.
 
 A comment on a delegated card is answered from the card and its log. Its writer
 stamped it not askable, so even a comment the reading classifies as work is
-answered here: the ask path never runs. Threads, media and posted captions are
-not its capabilities.
+answered here: the ask path never runs. An authored card that started a session
+is askable, so the same intent reading can send a directing comment to it; a
+card-only authored note is answered from its card and log like any other.
+Threads, media and posted captions are not delegated-card capabilities.
 
 ## Delegator
 
@@ -216,15 +220,36 @@ user configured; nothing here talks to a provider directly.
 ## Cards the reader creates
 
 The feed's bottom bar carries one action: create a card from anything the
-reader types. The note is the whole brief. No session, project, or feed card is
-read, and there is no gate: one synchronous Small Model call returns a title
-and body, and the card is written to the record store with the
-`feed.authored.kicker` label, no source references, and its own id
-(`authored-<hash>`). The title is a hook a reader would stop to open and the
-body opens with the reason to care; a question the note leaves open stays a
-question. It stands on its own like a delegated card: commentable, and never
-asked to run in a session. It shares the record
-lifecycle (thirty days, twenty stored, the record display cap), and the
+reader types. The note is the whole brief. One Small Model call returns a title,
+body, and `startSession`. Baseline guidance draws the line at work: plans,
+builds, investigations, changes, and decisions start a session. Thoughts to
+keep, references, observations, and questions to revisit stay card-only. When
+the flag is missing or unreadable, the note stays card-only: no side effect is
+started without a decision to start one.
+
+A card-only note is stored with no session, no sources, no setup, and
+`askable: false`. Its comments are answered from the card and its log. No
+project, model, agent, or saved feedback enters this path.
+
+When `startSession` is true, a second call picks a project from the configured
+projects, and a third picks a model and an agent from that project's OpenCode
+catalogues. All three read the note, not the rest of the feed. An invalid or
+missing project falls back to the default OpenCode directory; an invalid or
+missing model or agent leaves OpenCode's own default in place. Past Keep and
+Change answers are shown as hints to the two setup calls, never as an override
+of the decision.
+
+Once the setup is chosen, the server creates an OpenCode session in that
+directory with that model and agent, then sends the note verbatim as the
+session's first prompt. The card is written only after the prompt is accepted:
+it carries the session as its first source, `askable: true`, and the chosen
+setup. A session that cannot be created, or a first prompt that fails, leaves no
+card and no session; a card store failure removes the session too, so a retry
+cannot leave a half-finished run behind. The session-created event reaches the
+main UI once the card is stored, so no removed session is announced. The title
+is a hook a reader would stop to open and the body opens with the reason to
+care; a question the note leaves open stays a question. The card shares the
+record lifecycle (thirty days, twenty stored, the record display cap), and the
 fingerprint memory does not apply: the same note typed again is a new card,
 because the fingerprint is the note plus the creation time.
 
@@ -239,6 +264,16 @@ write surfaces instead of reporting success, so the reader keeps the note and a
 retry cannot claim a card that was never written. The action runs whether or
 not `feedDelegatorEnabled` is on: it is the reader asking for a card, not the
 delegator deciding to make one.
+
+`GET /api/feed/selection-options?projectId=...` answers the bounded project,
+model, and agent catalogues for the correction pickers. An unknown project id
+uses the default directory. `POST /api/feed/cards/:cardId/selection-feedback`
+takes `{ kept, selection }` and stores one answer per card in
+`feed-selection-feedback.json` under the data dir: the newest answer replaces
+the old, entries expire after ninety days, and at most fifty are kept. A Keep
+answer records approval; a Change answer records the replacement setup. Both
+affect later cards only. The running session keeps the setup it started with;
+the card never rewrites a session.
 
 ## Supabase video cards
 

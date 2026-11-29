@@ -119,6 +119,11 @@ normal family order.
 `/api/experimental/generate` takes one prompt and no system message, so `system` leads the
 prompt, separated by a blank line.
 
+`onRequest` is an optional diagnostic hook. It receives the exact joined prompt
+— system lead, prompt, and any schema instruction — before the first send, so a
+caller can record what it tried even when the request fails. It must not
+change the prompt; the feed's activity trace is its only caller.
+
 Input clamp: the prompt is measured against the resolved model's `limit.context`
 as OpenCode reports it, minus an output reserve, at ~4 chars/token. A model
 OpenCode does not list gets a conservative 64k default. `onOverflow` decides

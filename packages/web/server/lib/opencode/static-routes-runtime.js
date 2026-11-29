@@ -14,6 +14,7 @@ export const createStaticRoutesRuntime = (dependencies) => {
     normalizePwaAppName,
     normalizePwaOrientation,
     isRequestAuthorized,
+    tunnelAuthController = null,
   } = dependencies;
 
   const resolveDistPath = () => {
@@ -29,6 +30,20 @@ export const createStaticRoutesRuntime = (dependencies) => {
 
     if (fs.existsSync(distPath)) {
       console.log(`Serving static files from ${distPath}`);
+      // A dedicated public hostname can open the feed without asking visitors
+      // to remember /feed.html. Only the active tunnel host gets this redirect;
+      // every other origin keeps the main UI at /.
+      if (tunnelAuthController?.classifyRequestScope) {
+        app.get('/', (req, res, next) => {
+          if (
+            tunnelAuthController.classifyRequestScope(req) === 'tunnel'
+            && fs.existsSync(path.join(distPath, 'feed.html'))
+          ) {
+            return res.redirect(302, '/feed.html');
+          }
+          return next();
+        });
+      }
       const hashedAssetsPrefix = path.join(distPath, 'assets') + path.sep;
       app.use(express.static(distPath, {
         setHeaders(res, filePath) {

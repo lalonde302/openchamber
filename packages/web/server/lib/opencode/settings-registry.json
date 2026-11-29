@@ -438,6 +438,13 @@
         "desktop"
       ]
     },
+    "browserBackdropEnabled": {
+      "scope": "profile",
+      "surfaces": [
+        "web",
+        "desktop"
+      ]
+    },
     "openTrackerLinksOnBoard": {
       "scope": "profile",
       "surfaces": [
@@ -589,6 +596,9 @@
       "scope": "profile"
     },
     "sessionSuggestionEnabled": {
+      "scope": "profile"
+    },
+    "feedDelegatorEnabled": {
       "scope": "profile"
     },
     "sessionWorkEnabled": {

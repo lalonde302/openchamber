@@ -4,7 +4,8 @@ import { dict as enDict, type I18nKey } from './messages/en';
 import { DEFAULT_LOCALE, detectInitialLocale, type Locale, writeStoredLocale } from './runtime';
 
 export type I18nParams = Record<string, string | number | boolean | null | undefined>;
-export type I18nDictionary = Record<I18nKey, string>;
+// A locale may lag behind English: formatMessage falls back per key.
+export type I18nDictionary = Partial<Record<I18nKey, string>>;
 
 type I18nState = {
   locale: Locale;

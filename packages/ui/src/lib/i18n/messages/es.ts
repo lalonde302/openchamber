@@ -13,13 +13,14 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
 import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 
-export const dict: Record<I18nKey, string> = {
+export const dict: Partial<Record<I18nKey, string>> = {
   "opencodeCompatibility.bundled": "OpenCode viene incluido en OpenChamber. Actualiza OpenChamber para obtener OpenCode v2.",
   "opencodeCompatibility.title": "Se requiere OpenCode v2",
   "opencodeCompatibility.outdatedTitle": "Actualiza OpenCode",
@@ -150,6 +151,7 @@ export const dict: Record<I18nKey, string> = {
   ...webSearchI18n.es,
   ...isolatedSpacesI18n.es,
   ...sourceBoardI18n.es,
+  ...feedI18n.es,
   ...projectActionsI18n.es,
   ...environmentI18n.es,
   ...providersI18n.es,
@@ -3794,4 +3796,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.toast.alreadyRunning': 'Esta tarea ya tiene una ejecución en curso',
   'sessions.scheduledTasks.dialog.toast.alreadyQueued': 'Esta tarea ya está en la cola y se ejecutará cuando haya un hueco libre',
   'chat.modelControls.agentFavoriteAdd': 'Añadir a favoritos. Con favoritos, Tab alterna solo entre ellos',
+  'chat.browserBackdrop.hideHistory': 'Ocultar historial',
+  'chat.browserBackdrop.showHistory': 'Mostrar historial',
 };

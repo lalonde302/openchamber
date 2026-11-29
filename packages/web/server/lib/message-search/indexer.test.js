@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 
 import { createMessageSearchIndexer } from './indexer.js';
-import { loadSqliteOpener } from './sqlite.js';
+import { loadSqliteOpener } from '../shared/sqlite.js';
 import { buildSnippet, MATCH_END, MATCH_START, openMessageSearchStore, toMatchExpression } from './store.js';
 
 // A fake OpenCode that pages the way v2 does (message.ts): ascending order,

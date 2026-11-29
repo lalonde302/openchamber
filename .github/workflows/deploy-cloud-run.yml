@@ -1,0 +1,75 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloud-run
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  SERVICE: openchamber
+  RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+  DATA_BUCKET: ${{ vars.GCP_DATA_BUCKET }}
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/openchamber/app:${{ github.sha }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Build and push image
+        run: |
+          gcloud builds submit \
+            --project "$PROJECT_ID" \
+            --config cloudbuild.yaml \
+            --substitutions "_IMAGE=$IMAGE" \
+            --timeout 3600s \
+            .
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --platform managed \
+            --image "$IMAGE" \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 2 \
+            --memory 2Gi \
+            --concurrency 80 \
+            --min-instances 1 \
+            --max-instances 1 \
+            --no-cpu-throttling \
+            --timeout 3600 \
+            --service-account "$RUNTIME_SERVICE_ACCOUNT" \
+            --set-env-vars "NODE_ENV=production,OPENCODE_SKIP_START=true,OPENCHAMBER_TRUST_PROXY=1,OPENCHAMBER_DATA_DIR=/data" \
+            --set-secrets "OPENCHAMBER_UI_PASSWORD=openchamber-ui-password:latest,OPENCODE_JWT_SECRET=openchamber-jwt-secret:latest,OPENCODE_SERVER_PASSWORD=openchamber-opencode-password:latest,OPENCODE_HOST=openchamber-opencode-host:latest" \
+            --add-volume "name=data,type=cloud-storage,bucket=$DATA_BUCKET,mount-options=uid=1000;gid=1000" \
+            --add-volume-mount "volume=data,mount-path=/data"
+
+      - name: Report service URL
+        run: |
+          gcloud run services describe "$SERVICE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --format 'value(status.url)'

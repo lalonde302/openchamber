@@ -275,6 +275,7 @@ export const cardFor = ({ card, posts = [], commentCount = 0, liked = false }) =
     video: card.video
       ? { objectPath: card.video.objectPath, posterPath: card.video.posterPath ?? '' }
       : undefined,
+    selection: card.selection ?? undefined,
     commentCount,
     liked: liked === true,
   };
@@ -392,9 +393,9 @@ export const delegatedSnapshotFor = ({ card }) => ({
   id: card.id,
   work: false,
   labelKey: card.labelKey ?? 'feed.delegated.kicker',
-  askable: false,
+  askable: card.askable === true,
   replyTo: '',
-  sourceSessionId: card.sources[0]?.id ?? '',
+  sourceSessionId: card.sources?.[0]?.id ?? '',
   sources: card.sources ?? [],
   sourceGoalId: null,
   sessionTitle: '',
@@ -411,6 +412,7 @@ export const delegatedSnapshotFor = ({ card }) => ({
   sourceUpdatedAt: card.updatedAt,
   sourceIdleAt: 0,
   goalUpdatedAt: 0,
+  selection: card.selection ?? null,
   video: card.video ?? null,
 });
 

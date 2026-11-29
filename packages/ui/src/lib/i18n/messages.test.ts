@@ -61,11 +61,15 @@ describe('i18n dictionaries', () => {
       }
     }
   });
-  test('all locales stay in key parity with english', () => {
-    const englishKeys = Object.keys(enDict).sort();
+  test('locales never add keys outside the english set', () => {
+    // A locale may lag behind English: formatMessage falls back to the English
+    // string for a missing key. It must never invent a key English lacks.
+    const englishKeys = new Set(Object.keys(enDict));
 
     for (const dictionary of Object.values(localeDictionaries)) {
-      expect(Object.keys(dictionary).sort()).toEqual(englishKeys);
+      for (const key of Object.keys(dictionary)) {
+        expect(englishKeys.has(key)).toBe(true);
+      }
     }
   });
 
@@ -94,8 +98,8 @@ describe('i18n dictionaries', () => {
     const metrics = ['responseSpeed', 'speed', 'llmDuration', 'toolDuration', 'ttft', 'steps', 'tokens', 'cacheHit', 'cost'] as const;
     for (const [locale, dictionary] of Object.entries(localeDictionaries)) {
       for (const metric of metrics) {
-        const label = dictionary[`chat.workStatus.telemetry.${metric}`];
-        const description = dictionary[`chat.workStatus.telemetry.${metric}Description`];
+        const label = dictionary[`chat.workStatus.telemetry.${metric}`] ?? '';
+        const description = dictionary[`chat.workStatus.telemetry.${metric}Description`] ?? '';
         expect(label.length <= 16).toBe(true);
         expect(description.length > 30).toBe(true);
         if (locale !== 'en') expect(description === enDict[`chat.workStatus.telemetry.${metric}Description`]).toBe(false);

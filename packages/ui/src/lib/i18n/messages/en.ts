@@ -12,6 +12,7 @@ import { usageStatsI18n } from './usage-stats.i18n';
 import { webSearchI18n } from './websearch.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
 import { sourceBoardI18n } from './source-board.i18n';
+import { feedI18n } from './feed.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { environmentI18n } from './environment.i18n';
 import { providersI18n } from './providers.i18n';
@@ -63,6 +64,8 @@ export const dict = {
   'chat.liveActivity.researched': 'Researched the web',
   'chat.liveActivity.usedSubagent': 'Used {count} subagent',
   'chat.liveActivity.usedSubagents': 'Used {count} subagents',
+  'chat.browserBackdrop.hideHistory': 'Hide history',
+  'chat.browserBackdrop.showHistory': 'Show history',
   'sessions.sidebar.projectAction.active': 'Project action active',
   ...settingsDict,
   'gitView.operation.title': 'Git operation',
@@ -139,6 +142,7 @@ export const dict = {
   ...webSearchI18n.en,
   ...isolatedSpacesI18n.en,
   ...sourceBoardI18n.en,
+  ...feedI18n.en,
   ...projectActionsI18n.en,
   ...environmentI18n.en,
   ...providersI18n.en,

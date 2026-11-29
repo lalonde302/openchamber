@@ -19,6 +19,8 @@ export interface EnterprisePolicy {
   /** OpenCode CLI path pinned by the policy file; null when nothing is pinned. */
   opencodeBinary: string | null;
   hideBuiltinSkillCatalogs: boolean;
+  /** Origins the standalone Feed app may connect to; file only. */
+  allowedFeedServers: string[];
 }
 
 export type PublicEnterprisePolicy = Pick<EnterprisePolicy, 'enterpriseMode' | 'source' | 'organization' | 'policyError' | 'opencodeBinary'> & { networkAccessBlocked: boolean };

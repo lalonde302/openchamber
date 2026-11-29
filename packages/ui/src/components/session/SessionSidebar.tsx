@@ -633,8 +633,7 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
       )}
     >
       <SidebarHeader
-        hideDirectoryControls={hideDirectoryControls}
-        showProjectDisplayControls={!isVSCode}
+        hideDirectoryControls={hideDirectoryControls}        showProjectDisplayControls={!isVSCode}
         showSectionControls={!isVSCode}
         handleOpenDirectoryDialog={handleOpenDirectoryDialog}
         // A desktop page: phones have their own shell, VS Code no source pickers.

@@ -17,18 +17,25 @@ type HostParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) 
  * The element is `display: contents`, so the pane's own wrapper is laid out
  * by the zone body as if it were a direct child.
  */
-export const MovablePane: React.FC<{ zone: ContextZone; children: React.ReactNode }> = ({ zone, children }) => {
+export const MovablePane: React.FC<{
+  zone: ContextZone;
+  children: React.ReactNode;
+  host?: 'zone' | 'backdrop';
+}> = ({ zone, children, host = 'zone' }) => {
   const [node] = React.useState(() => {
     const element = document.createElement('div');
     element.style.display = 'contents';
     return element;
   });
-  const host = useZoneHostsStore((state) => state.body[zone]);
+  const zoneHost = useZoneHostsStore((state) => state.body[zone]);
+  const backdropHost = useZoneHostsStore((state) => state.backdrop);
+
+  const effectiveHost = host === 'backdrop' ? (backdropHost ?? zoneHost) : zoneHost;
 
   React.useLayoutEffect(() => {
     // The frame registers its body from a ref, earlier in the same commit, so
     // a pane lands in its final zone on first attach.
-    const parent: HostParent | null = host ?? useZoneHostsStore.getState().body[zone];
+    const parent: HostParent | null = effectiveHost ?? (host === 'backdrop' ? useZoneHostsStore.getState().backdrop ?? zoneHost : zoneHost);
     if (!parent) {
       node.remove();
       return;
@@ -43,7 +50,7 @@ export const MovablePane: React.FC<{ zone: ContextZone; children: React.ReactNod
     if (focused instanceof HTMLElement && node.contains(focused) && document.activeElement !== focused) {
       focused.focus({ preventScroll: true });
     }
-  }, [host, node, zone]);
+  }, [backdropHost, effectiveHost, host, node, zone, zoneHost]);
 
   React.useLayoutEffect(() => () => node.remove(), [node]);
 
