@@ -441,14 +441,23 @@ const newestCapped = (entries, limit) => entries.slice().sort(compareNewest).sli
  * Chronological display order. Cards keep their eligibility caps, then every
  * card that made the cut is sorted newest first. A stable sort keeps work ahead
  * of side cards on an exact tie, and keeps composition order within a group.
- * The surface renders this order unchanged.
+ * Preview cards (playable deploys) are pinned first so the newest build is
+ * immediately visible.
  */
-export const orderCardsNewestFirst = ({ questions = [], answers = [], records = [], sessions = [] }) => [
-  ...sessions.slice().sort(compareNewest),
-  ...newestCapped(questions, MAX_QUESTION_CARDS),
-  ...newestCapped(answers, MAX_ANSWER_CARDS),
-  ...newestCapped(records, MAX_RECORD_CARDS),
-].sort(compareNewest);
+export const orderCardsNewestFirst = ({ questions = [], answers = [], records = [], sessions = [] }) => {
+  const previews = records.filter((entry) => Boolean(entry?.card?.preview?.url));
+  const otherRecords = newestCapped(
+    records.filter((entry) => !entry?.card?.preview?.url),
+    MAX_RECORD_CARDS,
+  );
+  const rest = [
+    ...sessions.slice().sort(compareNewest),
+    ...newestCapped(questions, MAX_QUESTION_CARDS),
+    ...newestCapped(answers, MAX_ANSWER_CARDS),
+    ...otherRecords,
+  ].sort(compareNewest);
+  return [...previews.slice().sort(compareNewest), ...rest];
+};
 
 /**
  * The sessions the threads call may choose from: every card-eligible session

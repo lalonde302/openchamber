@@ -398,16 +398,26 @@ export function createFeedRuntime({
 
   const previewCardSnapshots = async () => {
     const store = requireFeedStore();
+    let synced = false;
     if (supabasePreviewSync?.syncIntoStore) {
       try {
-        await supabasePreviewSync.syncIntoStore(store);
+        const result = await supabasePreviewSync.syncIntoStore(store);
+        synced = result?.ok === true;
       } catch (error) {
         console.warn('[feed] supabase preview sync failed:', error?.message ?? error);
       }
     }
     let rows = [];
     try {
-      rows = typeof store.readPreviewCards === 'function' ? store.readPreviewCards() : [];
+      if (typeof store.readPreviewCards === 'function') {
+        rows = store.readPreviewCards();
+        // When sync did not run or failed (e.g. unconfigured dev server or
+        // transient Supabase error), keep previously stored preview cards
+        // visible even if another process hid them.
+        if (!synced && rows.length === 0) {
+          rows = store.readPreviewCards({ includeHidden: true });
+        }
+      }
     } catch (error) {
       throw asStoreError(error);
     }
@@ -1559,11 +1569,12 @@ export function createFeedRuntime({
     const composed = composeCards({ sessions, archived, now: now() });
     const work = await workSnapshots(composed);
     const side = await sideCardSnapshots({ sessions, archived });
+    const previews = await previewCardSnapshots();
 
     const passFor = (snapshots) => passStore.full({ buildCards: () => writeCardList(snapshots) });
 
     if (!force && stored.generatedAt > now() - IDEAS_CACHE_MS) {
-      const page = await passFor([...work, ...side.questions, ...side.delegated, ...side.ideas, ...side.answers]);
+      const page = await passFor([...work, ...side.questions, ...side.delegated, ...side.ideas, ...side.answers, ...previews]);
       return {
         cards: page.cards,
         nextCursor: page.nextCursor,
@@ -1575,7 +1586,7 @@ export function createFeedRuntime({
     const sources = await buildIdeaSources(composed, work);
     if (sources.length === 0) {
       const saved = await ideaStore.replace({ ideas: [], generatedAt: now() });
-      const page = await passFor([...work, ...side.questions, ...side.delegated, ...side.answers]);
+      const page = await passFor([...work, ...side.questions, ...side.delegated, ...side.answers, ...previews]);
       return {
         cards: page.cards,
         nextCursor: page.nextCursor,
@@ -1650,7 +1661,7 @@ export function createFeedRuntime({
 
     const saved = await ideaStore.replace({ ideas, generatedAt: now() });
     const nextSide = await sideCardSnapshots({ sessions, archived });
-    const page = await passFor([...work, ...nextSide.questions, ...nextSide.delegated, ...nextSide.ideas, ...nextSide.answers]);
+    const page = await passFor([...work, ...nextSide.questions, ...nextSide.delegated, ...nextSide.ideas, ...nextSide.answers, ...previews]);
     return {
       cards: page.cards,
       nextCursor: page.nextCursor,

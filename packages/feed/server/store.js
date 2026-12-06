@@ -712,11 +712,11 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
     db.transaction(() => {
       if (hideMissing) {
         if (inputs.length === 0) {
-          db.run('UPDATE feed_cards SET hidden = 1 WHERE hidden = 0');
+          db.run("UPDATE feed_cards SET hidden = 1 WHERE hidden = 0 AND preview_json = ''");
         } else {
           db.run(
             `UPDATE feed_cards SET hidden = 1
-             WHERE hidden = 0 AND id NOT IN (${placeholders(inputs.length)})`,
+             WHERE hidden = 0 AND preview_json = '' AND id NOT IN (${placeholders(inputs.length)})`,
             inputs.map(({ card }) => card.id),
           );
         }
@@ -1101,7 +1101,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
     return readCards([id]).get(id) ?? null;
   };
 
-  const readPreviewCards = () => {
+  const readPreviewCards = ({ includeHidden = false } = {}) => {
     const rows = db.all(
       `SELECT id, work, label_key, askable, reply_to,
               source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
@@ -1109,7 +1109,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
               issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, preview_json, created_at_ms,
               source_updated_at, source_idle_at, goal_updated_at
        FROM feed_cards
-       WHERE hidden = 0 AND preview_json != ''
+       WHERE ${includeHidden ? "" : "hidden = 0 AND "}preview_json != ''
        ORDER BY updated_at DESC`
     );
     return rows.map((row) => ({ card: cardFromRow(row), posts: [], commentCount: 0, liked: false }));
