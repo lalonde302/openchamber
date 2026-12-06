@@ -1049,17 +1049,45 @@ export function FeedApp({
               </Button>
             </div>
           ) : null}
-          <div className="flex justify-center border-t border-border/40 bg-background/85 pb-[calc(0.5rem+var(--oc-safe-area-bottom,0px))] pt-2 backdrop-blur-md">
-            <Button
-              variant="default"
-              size="icon"
-              aria-label={t('feed.create.open')}
-              aria-pressed={createOpen}
-              className="pointer-events-auto size-14 rounded-full"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Icon name="add" className="size-7" />
-            </Button>
+          {/* Opaque bar: interactive cards (e.g. an embedded game) take touch
+              input, so swiping can't be relied on. The arrows page cards. */}
+          <div className="pointer-events-auto grid grid-cols-3 items-center border-t border-border/40 bg-background px-6 pb-[calc(0.5rem+var(--oc-safe-area-bottom,0px))] pt-2">
+            <div className="flex justify-start">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('feed.nav.previous')}
+                disabled={cardCount === 0 || activeIndex <= 0}
+                className="size-12 rounded-full"
+                onClick={() => goTo(activeIndex - 1)}
+              >
+                <Icon name="arrow-up-s" className="size-7" />
+              </Button>
+            </div>
+            <div className="flex justify-center">
+              <Button
+                variant="default"
+                size="icon"
+                aria-label={t('feed.create.open')}
+                aria-pressed={createOpen}
+                className="size-14 rounded-full"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Icon name="add" className="size-7" />
+              </Button>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('feed.nav.next')}
+                disabled={cardCount === 0 || activeIndex >= cardCount - 1}
+                className="size-12 rounded-full"
+                onClick={() => goTo(activeIndex + 1)}
+              >
+                <Icon name="arrow-down-s" className="size-7" />
+              </Button>
+            </div>
           </div>
         </div>
 

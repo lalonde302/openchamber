@@ -56,6 +56,8 @@ export const feedI18n = {
     'feed.comments.failed': 'Could not send that comment.',
     'feed.comments.logFailed': 'The comment thread could not load.',
     'feed.create.open': 'Create a card',
+    'feed.nav.previous': 'Previous card',
+    'feed.nav.next': 'Next card',
     'feed.create.title': 'New card',
     'feed.create.body': 'Write anything. The feed turns it into a card you can come back to, and starts a session when the note asks for work.',
     'feed.create.label': 'What is the card about?',
