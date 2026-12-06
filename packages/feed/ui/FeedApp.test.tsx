@@ -94,6 +94,21 @@ function installDom() {
   };
 }
 
+/** Opens the pull-up sheet that holds every action for the card in view. */
+async function openCardActions(container: HTMLElement) {
+  const open = container.querySelector<HTMLButtonElement>('button[aria-label="Card actions"]');
+  if (!open) throw new Error('the card actions button is missing');
+  await act(async () => open.click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+/** A control inside the actions sheet, which renders outside the feed container. */
+function sheetButton(label: string) {
+  const button = document.body.querySelector<HTMLButtonElement>(`#mobile-overlay-root button[aria-label="${label}"]`);
+  if (!button) throw new Error(`the ${label} action is missing`);
+  return button;
+}
+
 async function mountFeed(fetcher: FeedFetcher) {
   const container = document.createElement('div');
   document.body.append(container);
@@ -126,7 +141,9 @@ test('cards stay in one portrait column and cannot pan sideways', async () => {
     for (const card of container.querySelectorAll('[data-feed-card]')) {
       expect(card.className).toContain('w-full');
     }
-    expect(container.querySelector('[data-feed-card="ses_goal"]')?.textContent).toContain('Ship the feed');
+    // A media card carries no text over the picture; its text runs in the ticker.
+    expect(container.querySelector('[data-feed-card="ses_goal"]')).not.toBeNull();
+    expect(container.querySelector('button[title*="Ship the feed"]')).not.toBeNull();
 
     await act(async () => root.unmount());
   } finally {
@@ -167,19 +184,19 @@ test('a card opens its comments, and its sessions live on a separate affordance'
     const { container, root } = await mountFeed(fetcher);
     expect(container.textContent).toContain('Ship the feed');
     expect(container.textContent).toContain('The feed now lists goals.');
-    // The picture is the card: absolute, covering it, with the caption on top.
+    // The picture is the card: absolute, covering it; the caption is the ticker.
     const hero = container.querySelector<HTMLImageElement>('img[alt="Screenshot from Ship the feed"]');
     expect(hero).not.toBeNull();
     expect(hero?.className).toContain('absolute');
     expect(hero?.className).toContain('inset-0');
     expect(hero?.className).toContain('object-cover');
-    expect(container.querySelector('a[href="index.html?session=ses_goal"]')).not.toBeNull();
     // Only the card in front generates; the second card waits until it is scrolled to.
     expect(recorded.some((entry) => entry.path === '/api/feed/cards/ses_plain/update')).toBe(false);
     expect(container.textContent).not.toContain('Writing an update');
 
-    const openComments = container.querySelector<HTMLButtonElement>('button[aria-label="Comments (1)"]');
-    if (!openComments) throw new Error('the comment button is missing');
+    await openCardActions(container);
+    expect(document.body.querySelector('#mobile-overlay-root a[href="index.html?session=ses_goal"]')).not.toBeNull();
+    const openComments = sheetButton('Comments (1)');
     await act(async () => openComments.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
@@ -269,8 +286,8 @@ test('activity shows stored processing summaries above expandable trace details'
 
   try {
     const { container, root } = await mountFeed(fetcher);
-    const openActivity = container.querySelector<HTMLButtonElement>('button[aria-label="Feed activity"]');
-    if (!openActivity) throw new Error('the activity button is missing');
+    await openCardActions(container);
+    const openActivity = sheetButton('Feed activity');
     await act(async () => openActivity.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(document.body.textContent).toContain('Can you check the feed?');
@@ -347,8 +364,8 @@ test('the activity panel follows the card in view', async () => {
 
   try {
     const { container, root } = await mountFeed(fetcher);
-    const openActivity = container.querySelector<HTMLButtonElement>('button[aria-label="Feed activity"]');
-    if (!openActivity) throw new Error('the activity button is missing');
+    await openCardActions(container);
+    const openActivity = sheetButton('Feed activity');
     await act(async () => openActivity.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
@@ -396,10 +413,10 @@ test('thumbs-down records one skip and leaves the card visible', async () => {
 
   try {
     const { container, root } = await mountFeed(fetcher);
-    const downvote = container.querySelector<HTMLButtonElement>('button[aria-label="Show me less like this"]');
-    const comments = container.querySelector<HTMLButtonElement>('button[aria-label="Comments (0)"]');
-    if (!downvote || !comments) throw new Error('a card action is missing');
-    const cardActions = Array.from(container.querySelectorAll('button'));
+    await openCardActions(container);
+    const downvote = sheetButton('Show me less like this');
+    const comments = sheetButton('Comments (0)');
+    const cardActions = Array.from(document.body.querySelectorAll('button'));
     expect(cardActions.indexOf(downvote)).toBeLessThan(cardActions.indexOf(comments));
     expect(downvote.getAttribute('aria-pressed')).toBe('false');
 
@@ -667,7 +684,7 @@ test('a project without a small model says why and still lets the card retry', a
   }
 });
 
-test('a long caption is clamped until more is tapped', async () => {
+test('a long caption runs in the one-line ticker and reads in full in the actions sheet', async () => {
   const { restore } = installDom();
   const longCaption = 'Building the media card feed so images fill the frame edge to edge with a localized shadow behind the caption, while text-only cards keep their centered layout and the caption collapses to two lines until it is expanded.';
   const fetcher: FeedFetcher = async (path) => {
@@ -688,18 +705,14 @@ test('a long caption is clamped until more is tapped', async () => {
 
   try {
     const { container, root } = await mountFeed(fetcher);
-    const clamped = container.querySelector('p.line-clamp-2');
-    expect(clamped).not.toBeNull();
-    expect(clamped?.textContent).toContain(longCaption);
+    // Nothing is written over the picture: the caption is the ticker line.
+    expect(container.querySelector('[data-feed-card] p')).toBeNull();
+    const ticker = container.querySelector<HTMLButtonElement>('button[title]');
+    expect(ticker?.getAttribute('title')).toContain(longCaption);
+    expect(ticker?.querySelector('.whitespace-nowrap')).not.toBeNull();
 
-    const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
-    if (!toggle) throw new Error('the more control is missing');
-    expect(toggle.textContent).toBe('more');
-
-    await act(async () => toggle.click());
-    expect(container.querySelector('p.line-clamp-2')).toBeNull();
-    const expanded = container.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
-    expect(expanded?.textContent).toBe('less');
+    await openCardActions(container);
+    expect(document.body.querySelector('#mobile-overlay-root')?.textContent).toContain(longCaption);
 
     await act(async () => root.unmount());
   } finally {
@@ -844,8 +857,14 @@ test('an idea card is commentable in its own right', async () => {
     // The idea's own comment section opens on the idea id, and no thread or
     // recap work is requested for a card that has no threads.
     recorded.length = 0;
-    const openComments = container.querySelector<HTMLButtonElement>('[data-feed-card="idea-abc"] button[aria-label="Comments (0)"]');
-    if (!openComments) throw new Error('the idea comment button is missing');
+    const scroller = container.querySelector('[class*="snap-y"]');
+    if (!scroller) throw new Error('feed scroller is missing');
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 900 });
+    scroller.scrollTop = 900;
+    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
+    await openCardActions(container);
+    recorded.length = 0;
+    const openComments = sheetButton('Comments (0)');
     await act(async () => openComments.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
@@ -1181,8 +1200,8 @@ test('a recording plays inline muted, and its sound control unmutes it', async (
     expect(video.hasAttribute('playsinline')).toBe(true);
     expect(playCalls).toBeGreaterThan(0);
 
-    const sound = container.querySelector<HTMLButtonElement>('button[aria-label="Turn sound on"]');
-    if (!sound) throw new Error('the sound control is missing');
+    await openCardActions(container);
+    const sound = sheetButton('Turn sound on');
     await act(async () => sound.click());
     expect(video.muted).toBe(false);
     expect(sound.getAttribute('aria-label')).toBe('Turn sound off');

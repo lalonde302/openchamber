@@ -2,6 +2,7 @@ import React from 'react';
 
 import { Icon } from '@openchamber/ui/components/icon/Icon';
 import { Button } from '@openchamber/ui/components/ui/button';
+import { MobileOverlayPanel } from '@openchamber/ui/components/ui/MobileOverlayPanel';
 import { useI18n } from '@openchamber/ui/lib/i18n';
 import type { I18nKey } from '@openchamber/ui/lib/i18n';
 import { runtimeFetch } from '@openchamber/ui/lib/runtime-fetch';
@@ -206,11 +207,10 @@ function PostsBlock({ state, onRetry, lead, overlay = false }: {
   );
 }
 
-function CardSection({ card, index, count, rail, children }: {
+function CardSection({ card, index, count, children }: {
   card: FeedCard;
   index: number;
   count: number;
-  rail: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -220,9 +220,8 @@ function CardSection({ card, index, count, rail, children }: {
       aria-label={t('feed.position', { index: index + 1, count })}
       className="relative h-full w-full snap-start snap-always"
     >
-      {rail}
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain px-6 pb-[calc(var(--feed-bottom-inset)+1rem)] pt-20">
-        <div className="mx-auto my-auto flex w-full min-w-0 max-w-xl flex-col gap-4 break-words pe-14">
+        <div className="mx-auto my-auto flex w-full min-w-0 max-w-xl flex-col gap-4 break-words">
           {children}
         </div>
       </div>
@@ -309,82 +308,225 @@ function CardIntro({ card, overlay, onOpenSession }: {
   );
 }
 
+/** The card's prose flattened to one line for the ticker above the footer. */
+function useTickerText(card: FeedCard | null, posts: PostsState | undefined): string {
+  const { t } = useI18n();
+  if (!card) return '';
+  const parts: string[] = [];
+  const title = card.title || card.goal?.objectiveExcerpt || card.sessionTitle || card.directoryLabel;
+  if (title) parts.push(title);
+  if (card.goal?.objectiveExcerpt && card.goal.objectiveExcerpt !== title) parts.push(card.goal.objectiveExcerpt);
+  if (card.answeredComment) parts.push(card.answeredComment);
+  const body = card.body ?? (card.formId ? t('feed.question.body') : null);
+  if (body) parts.push(body);
+  if (card.canPost && posts?.phase === 'ready') {
+    const latest = posts.posts[posts.posts.length - 1];
+    if (latest?.text) parts.push(latest.text);
+  } else if (card.canPost && posts?.phase === 'loading') {
+    parts.push(t('feed.update.loading'));
+  }
+  return parts.map((part) => part.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+}
+
+/** Scroll speed of the ticker, in CSS pixels per second. */
+const TICKER_SPEED_PX_PER_SECOND = 40;
+
 /**
- * The action rail every card shares, stacked on the card's right edge like the
- * short-video feeds: answer the form it carries, mark it not interesting,
- * comment on it, or post a new caption when it can. The session itself is
- * reached through an inline link in the card text, not the rail.
+ * One line of card text just above the footer. Text that fits stays still;
+ * text that runs long scrolls as a seamless loop, paused while pointed at and
+ * left still for readers who ask for reduced motion. Tapping it opens the
+ * card's actions sheet, where the full text is readable.
  */
-function CardRail({ card, overlay, liked, downvoted, onLike, onDownvote, onOpenSession, onOpenComments, onNewPost }: {
-  card: FeedCard;
-  overlay: boolean;
-  liked: boolean;
+function FeedTicker({ text, actionsOpen, disabled, onOpenActions }: {
+  text: string;
+  actionsOpen: boolean;
+  disabled: boolean;
+  onOpenActions: () => void;
+}) {
+  const { t, direction } = useI18n();
+  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const firstRef = React.useRef<HTMLSpanElement>(null);
+  const secondRef = React.useRef<HTMLSpanElement>(null);
+  const trackRef = React.useRef<HTMLDivElement>(null);
+  const animationRef = React.useRef<Animation | null>(null);
+  const [overflowing, setOverflowing] = React.useState(false);
+
+  React.useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const first = firstRef.current;
+    if (!viewport || !first) return;
+    const measure = () => setOverflowing(first.scrollWidth > viewport.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [text]);
+
+  React.useEffect(() => {
+    const track = trackRef.current;
+    const first = firstRef.current;
+    const second = secondRef.current;
+    if (!overflowing || !track || !first || !second || typeof track.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const distance = Math.abs(second.offsetLeft - first.offsetLeft);
+    if (distance <= 0) return;
+    const sign = direction === 'rtl' ? 1 : -1;
+    const animation = track.animate(
+      [{ transform: 'translateX(0)' }, { transform: `translateX(${sign * distance}px)` }],
+      { duration: (distance / TICKER_SPEED_PX_PER_SECOND) * 1000, iterations: Infinity, easing: 'linear', delay: 1200 },
+    );
+    animationRef.current = animation;
+    return () => {
+      animation.cancel();
+      animationRef.current = null;
+    };
+  }, [overflowing, text, direction]);
+
+  return (
+    <div className="pointer-events-auto flex h-9 items-center gap-1 border-t border-border/40 bg-background pe-1 ps-4">
+      <button
+        type="button"
+        onClick={onOpenActions}
+        disabled={disabled}
+        title={text}
+        onPointerEnter={() => animationRef.current?.pause()}
+        onPointerLeave={() => animationRef.current?.play()}
+        onFocus={() => animationRef.current?.pause()}
+        onBlur={() => animationRef.current?.play()}
+        className="min-w-0 flex-1 rounded text-start text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div ref={viewportRef} className="overflow-hidden whitespace-nowrap">
+          <div ref={trackRef} className={cn('flex whitespace-nowrap', overflowing ? 'w-max' : 'w-full')}>
+            <span ref={firstRef} dir="auto" className={cn(!overflowing && 'min-w-0 truncate')}>{text}</span>
+            {overflowing ? <span ref={secondRef} aria-hidden="true" dir="auto" className="ps-12">{text}</span> : null}
+          </div>
+        </div>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('feed.actions.open')}
+        aria-expanded={actionsOpen}
+        disabled={disabled}
+        className="size-8 shrink-0"
+        onClick={onOpenActions}
+      >
+        <Icon name="more-2" className="size-5" />
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The actions every card shares, gathered in one pull-up sheet so nothing
+ * floats over the card itself (an embedded game owns its touches): feedback,
+ * comments, a new caption, sound, links out, and the card's full text.
+ */
+function FeedCardActionsSheet({
+  open, card, posts, downvoted, showSound, muted, fetcher, onClose, onLike, onDownvote,
+  onOpenComments, onNewPost, onRetryPosts, onToggleSound, onOpenActivity, onRefresh, onOpenSession,
+}: {
+  open: boolean;
+  card: FeedCard | null;
+  posts: PostsState | undefined;
   downvoted: boolean;
+  showSound: boolean;
+  muted: boolean;
+  fetcher: FeedFetcher;
+  onClose: () => void;
   onLike: () => void;
   onDownvote: () => void;
-  onOpenSession: () => void;
   onOpenComments: () => void;
   onNewPost: () => void;
+  onRetryPosts: () => void;
+  onToggleSound: () => void;
+  onOpenActivity: () => void;
+  onRefresh: () => void;
+  onOpenSession: () => void;
 }) {
   const { t } = useI18n();
-  const circle = overlay
-    ? 'flex size-11 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-sm hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60'
-    : 'flex size-11 items-center justify-center rounded-full border border-border/60 bg-muted/70 text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-  const count = overlay ? 'text-xs font-medium text-white' : 'text-xs font-medium text-muted-foreground';
-  const item = 'flex flex-col items-center gap-1';
+  const action = 'flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-border/60 bg-muted/50 px-1 py-3 text-xs font-medium text-foreground no-underline hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground';
+  const previewHref = card && typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
+    ? card.preview.url
+    : null;
+  const sessionHref = card?.sessionId ? feedSessionHref(card.sessionId) : null;
   return (
-    <div className={cn('absolute end-2 bottom-[calc(var(--feed-bottom-inset)+0.5rem)] z-10 flex flex-col items-center gap-4 sm:end-4')}>
-      {card.formId ? (
-        <a href={feedSessionHref(card.sessionId)} onClick={onOpenSession} aria-label={t('feed.question.answer')} className={cn(item, 'no-underline')}>
-          <span className={circle}><Icon name="question" className="size-5" /></span>
-        </a>
-      ) : null}
-      <div className={item}>
-        <button
-          type="button"
-          onClick={onLike}
-          aria-label={t('feed.card.feedback.like')}
-          aria-pressed={liked}
-          className={cn(circle, 'aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground')}
-        >
-          <Icon name="heart" className="size-5" />
-        </button>
-      </div>
-      <div className={item}>
-        <button
-          type="button"
-          onClick={onDownvote}
-          aria-label={t('feed.card.feedback.downvote')}
-          aria-pressed={downvoted}
-          className={cn(circle, 'aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground')}
-        >
-          <Icon name="thumb-down" className="size-5" />
-        </button>
-      </div>
-      <div className={item}>
-        <button
-          type="button"
-          onClick={onOpenComments}
-          aria-label={t('feed.comments.open', { count: card.commentCount })}
-          className={circle}
-        >
-          <Icon name="chat-3" className="size-5" />
-        </button>
-        {card.commentCount > 0 ? <span className={count}>{card.commentCount}</span> : null}
-      </div>
-      {card.canPost ? (
-        <div className={item}>
-          <button
-            type="button"
-            onClick={onNewPost}
-            aria-label={t('feed.update.refresh')}
-            className={circle}
-          >
-            <Icon name="refresh" className="size-5" />
-          </button>
+    <MobileOverlayPanel open={open && card !== null} title={t('feed.actions.title')} onClose={onClose}>
+      {card ? (
+        <div className="flex flex-col gap-4 px-2 py-3">
+          <div className="grid grid-cols-4 gap-2">
+            {card.formId && sessionHref ? (
+              <a href={sessionHref} onClick={onOpenSession} aria-label={t('feed.question.answer')} className={action}>
+                <Icon name="question" className="size-5" />
+                <span className="truncate">{t('feed.question.answer')}</span>
+              </a>
+            ) : null}
+            <button type="button" onClick={onLike} aria-label={t('feed.card.feedback.like')} aria-pressed={card.liked === true} className={action}>
+              <Icon name="heart" className="size-5" />
+              <span className="truncate">{t('feed.actions.like')}</span>
+            </button>
+            <button type="button" onClick={onDownvote} aria-label={t('feed.card.feedback.downvote')} aria-pressed={downvoted} className={action}>
+              <Icon name="thumb-down" className="size-5" />
+              <span className="truncate">{t('feed.actions.less')}</span>
+            </button>
+            <button type="button" onClick={onOpenComments} aria-label={t('feed.comments.open', { count: card.commentCount })} className={action}>
+              <Icon name="chat-3" className="size-5" />
+              <span className="truncate">{card.commentCount > 0 ? card.commentCount : t('feed.actions.comments')}</span>
+            </button>
+            {card.canPost ? (
+              <button type="button" onClick={onNewPost} aria-label={t('feed.update.refresh')} className={action}>
+                <Icon name="refresh" className="size-5" />
+                <span className="truncate">{t('feed.actions.newPost')}</span>
+              </button>
+            ) : null}
+            {showSound ? (
+              <button
+                type="button"
+                onClick={onToggleSound}
+                aria-label={t(muted ? 'feed.media.mute' : 'feed.media.unmute')}
+                aria-pressed={!muted}
+                className={action}
+              >
+                <Icon name={muted ? 'volume-mute' : 'volume-up'} className="size-5" />
+                <span className="truncate">{t('feed.actions.sound')}</span>
+              </button>
+            ) : null}
+            {previewHref ? (
+              <a href={previewHref} target="_blank" rel="noreferrer noopener" className={action}>
+                <Icon name="external-link" className="size-5" />
+                <span className="truncate">{t('feed.actions.preview')}</span>
+              </a>
+            ) : null}
+            {sessionHref ? (
+              <a href={sessionHref} onClick={onOpenSession} className={action}>
+                <Icon name="chat-1" className="size-5" />
+                <span className="truncate">{t('feed.actions.session')}</span>
+              </a>
+            ) : null}
+            <button type="button" onClick={onOpenActivity} aria-label={t('feed.activity.open')} className={action}>
+              <Icon name="pulse" className="size-5" />
+              <span className="truncate">{t('feed.actions.activity')}</span>
+            </button>
+            <button type="button" onClick={onRefresh} aria-label={t('feed.refresh')} className={action}>
+              <Icon name="refresh" className="size-5" />
+              <span className="truncate">{t('feed.refresh')}</span>
+            </button>
+          </div>
+          <div className="flex min-w-0 flex-col gap-3 break-words">
+            <PostsBlock
+              state={card.canPost ? posts : undefined}
+              onRetry={onRetryPosts}
+              lead={<CardIntro card={card} overlay={false} onOpenSession={onOpenSession} />}
+              overlay={false}
+            />
+            {card.selection ? (
+              <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay={false} />
+            ) : null}
+          </div>
         </div>
       ) : null}
-    </div>
+    </MobileOverlayPanel>
   );
 }
 
@@ -395,40 +537,20 @@ type FeedCardViewProps = {
   posts: PostsState | undefined;
   media: string | null | undefined;
   active: boolean;
+  muted: boolean;
   onRetryPosts: () => void;
-  onNewPost: () => void;
-  onOpenComments: (card: FeedCard) => void;
-  onLike: (card: FeedCard, liked: boolean) => void;
-  onDownvote: (card: FeedCard) => void;
   onOpenSession: () => void;
-  fetcher: FeedFetcher;
   mediaFileSrc: (cardId: string) => string;
   mediaVideoSrc: (cardId: string) => string | null;
   mediaPosterSrc: (cardId: string) => string | null;
 };
 
 function FeedCardView({
-  card, index, count, posts, media, active, onRetryPosts, onNewPost, onOpenComments,
-  onLike, onDownvote, onOpenSession, fetcher, mediaFileSrc, mediaVideoSrc, mediaPosterSrc,
+  card, index, count, posts, media, active, muted, onRetryPosts, onOpenSession,
+  mediaFileSrc, mediaVideoSrc, mediaPosterSrc,
 }: FeedCardViewProps) {
   const { t } = useI18n();
-  const [liked, setLiked] = React.useState(card.liked === true);
-  const [downvoted, setDownvoted] = React.useState(false);
-  React.useEffect(() => {
-    setLiked(card.liked === true);
-  }, [card.id, card.liked]);
-  const handleLike = () => {
-    const next = !liked;
-    setLiked(next);
-    onLike(card, next);
-  };
-  const handleDownvote = () => {
-    if (downvoted) return;
-    setDownvoted(true);
-    onDownvote(card);
-  };
-  // A failed load must drop the whole overlay layout, not leave a dark panel
-  // with a caption over nothing.
+  // A failed load must drop the media layout, not leave a dark panel over nothing.
   const [mediaFailed, setMediaFailed] = React.useState(false);
   const previewUrl = typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
     ? card.preview.url
@@ -439,7 +561,6 @@ function FeedCardView({
   const overlay = (previewMode || videoMode || (card.canShowMedia && Boolean(media))) && !mediaFailed;
   const title = card.title || card.goal?.objectiveExcerpt || card.sessionTitle || card.directoryLabel;
   const videoRef = React.useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = React.useState(true);
 
   React.useEffect(() => {
     const element = videoRef.current;
@@ -452,31 +573,15 @@ function FeedCardView({
     }
   }, [active, videoMode]);
 
-  const toggleSound = () => {
-    const next = !muted;
-    setMuted(next);
+  React.useEffect(() => {
     const element = videoRef.current;
     if (!element) return;
-    element.muted = next;
-    if (!next) {
+    element.muted = muted;
+    if (!muted && active) {
       const playing = element.play();
       if (playing) void playing.catch(() => {});
     }
-  };
-
-  const rail = (
-    <CardRail
-      card={card}
-      overlay={overlay}
-      liked={liked}
-      downvoted={downvoted}
-      onLike={handleLike}
-      onDownvote={handleDownvote}
-      onOpenSession={onOpenSession}
-      onOpenComments={() => onOpenComments(card)}
-      onNewPost={onNewPost}
-    />
-  );
+  }, [muted, active]);
 
   if (overlay) {
     return (
@@ -485,9 +590,10 @@ function FeedCardView({
         aria-label={t('feed.position', { index: index + 1, count })}
         className="relative h-full w-full snap-start snap-always"
       >
-        {/* The media is the card, edge to edge; the caption sits on it. */}
-        {previewMode && previewUrl ? (
-          <div className="absolute inset-0 bg-background">
+        {/* The media is the card, edge to edge, and stops above the ticker and
+            footer so no control covers it. Its text lives in the ticker. */}
+        <div className="absolute inset-x-0 top-0 bottom-[var(--feed-bottom-inset)] overflow-hidden bg-background">
+          {previewMode && previewUrl ? (
             <iframe
               src={previewUrl}
               title={title || 'Preview'}
@@ -496,92 +602,42 @@ function FeedCardView({
               referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full border-0 bg-white"
             />
-          </div>
-        ) : videoSrc ? (
-          <video
-            ref={videoRef}
-            src={videoSrc}
-            poster={mediaPosterSrc(card.id) ?? undefined}
-            aria-label={t('feed.media.videoLabel', { title })}
-            autoPlay={active}
-            muted={muted}
-            loop
-            playsInline
-            preload="metadata"
-            onError={() => setMediaFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            src={mediaFileSrc(card.id)}
-            alt={t('feed.media.alt', { title })}
-            loading="lazy"
-            onError={() => setMediaFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-        {videoMode ? (
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label={t(muted ? 'feed.media.mute' : 'feed.media.unmute')}
-            aria-pressed={!muted}
-            className="absolute bottom-[calc(var(--feed-bottom-inset)+5.5rem)] start-6 z-10 rounded-full bg-background/70 p-2 text-foreground backdrop-blur"
-          >
-            <Icon name={muted ? 'volume-mute' : 'volume-up'} className="size-5" />
-          </button>
-        ) : null}
-        {/* The action rail sits on the right edge, over the picture, clear of
-            the caption text. */}
-        <CardRail
-          card={card}
-          overlay
-          liked={liked}
-          downvoted={downvoted}
-          onLike={handleLike}
-          onDownvote={handleDownvote}
-          onOpenSession={onOpenSession}
-          onOpenComments={() => onOpenComments(card)}
-          onNewPost={onNewPost}
-        />
-        {/* The picture stays clear: the only shade is the header's own wash and
-            a soft shadow that hugs the caption instead of greying the card. */}
-        <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-xl">
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 -top-16 bg-gradient-to-t from-black/85 via-black/55 to-transparent"
-            aria-hidden="true"
-          />
-          {/* The whole text block scrolls when it runs long. The action rail
-              sits on the right edge, clear of the text. */}
-          <div className="relative flex max-h-[72%] min-h-0 min-w-0 flex-col gap-3 break-words ps-6 pe-16 pb-[calc(var(--feed-bottom-inset)+1rem)]">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <PostsBlock
-                state={posts}
-                onRetry={onRetryPosts}
-                lead={<CardIntro card={card} overlay onOpenSession={onOpenSession} />}
-                overlay
-              />
-              {card.selection ? (
-                <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay />
-              ) : null}
-            </div>
-          </div>
+          ) : videoSrc ? (
+            <video
+              ref={videoRef}
+              src={videoSrc}
+              poster={mediaPosterSrc(card.id) ?? undefined}
+              aria-label={t('feed.media.videoLabel', { title })}
+              autoPlay={active}
+              muted={muted}
+              loop
+              playsInline
+              preload="metadata"
+              onError={() => setMediaFailed(true)}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <img
+              src={mediaFileSrc(card.id)}
+              alt={t('feed.media.alt', { title })}
+              loading="lazy"
+              onError={() => setMediaFailed(true)}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
         </div>
       </section>
     );
   }
 
   return (
-    <CardSection card={card} index={index} count={count} rail={rail}>
+    <CardSection card={card} index={index} count={count}>
       <PostsBlock
         state={card.canPost ? posts : undefined}
         onRetry={onRetryPosts}
         lead={<CardIntro card={card} overlay={false} onOpenSession={onOpenSession} />}
         overlay={false}
       />
-      {card.selection ? (
-        <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay={false} />
-      ) : null}
     </CardSection>
   );
 }
@@ -615,6 +671,9 @@ export function FeedApp({
   const [loadMoreFailed, setLoadMoreFailed] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [activityOpen, setActivityOpen] = React.useState(false);
+  const [actionsOpen, setActionsOpen] = React.useState(false);
+  const [muted, setMuted] = React.useState(true);
+  const [downvotedIds, setDownvotedIds] = React.useState<ReadonlySet<string>>(() => new Set());
   const [pendingCardId, setPendingCardId] = React.useState<string | null>(null);
 
   const startedUpdates = React.useRef<Set<string>>(new Set());
@@ -632,7 +691,9 @@ export function FeedApp({
     : null;
   // The header floats over the picture when the card in front has one, so the
   // controls stay legible instead of sitting in theme colors on a photo.
-  const headerOverlay = Boolean(activeCard && (media[activeCard.id] || activeCard.canPlayVideo));
+  const headerOverlay = Boolean(activeCard && (media[activeCard.id] || activeCard.canPlayVideo || activeCard.preview?.url));
+  const tickerText = useTickerText(activeCard, activeCard ? updates[activeCard.id] : undefined);
+  const activeHasSound = Boolean(activeCard?.canPlayVideo && mediaVideoSrc(activeCard.id) && !activeCard.preview?.url);
 
   React.useEffect(() => {
     activeIndexRef.current = activeIndex;
@@ -874,6 +935,7 @@ export function FeedApp({
   const downvoteCard = React.useCallback((card: FeedCard) => {
     if (downvotedCardIdsRef.current.has(card.id)) return;
     downvotedCardIdsRef.current.add(card.id);
+    setDownvotedIds((prev) => new Set(prev).add(card.id));
     void recordFeedEngagement(fetcher, [{ sessionId: card.id, kind: 'skip' }]);
   }, [fetcher]);
 
@@ -934,45 +996,23 @@ export function FeedApp({
       <div
         className="relative h-full w-full max-w-[56.25dvh] overflow-hidden bg-background text-foreground"
         // SAFETY: custom CSS properties are not keys of `React.CSSProperties`.
-        style={{ '--feed-bottom-inset': 'calc(4.5rem + var(--oc-safe-area-bottom, 0px))' } as React.CSSProperties}
+        // The bottom stack is the ticker (2.25rem) over the footer bar (4.5rem).
+        style={{ '--feed-bottom-inset': 'calc(6.75rem + var(--oc-safe-area-bottom, 0px))' } as React.CSSProperties}
       >
         <header
           className={cn(
-            'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pe-3 ps-3 pt-3',
-            headerOverlay && 'bg-gradient-to-b from-black/60 to-transparent pb-6',
+            'pointer-events-none absolute start-0 top-0 z-20 flex items-center ps-3 pt-3',
           )}
         >
           <Button
             variant="ghost"
             size="icon"
-            className={cn('pointer-events-auto', headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
+            className={cn('pointer-events-auto rounded-full', headerOverlay && 'bg-black/40 text-white backdrop-blur-sm hover:bg-black/60 hover:text-white')}
             aria-label={t('feed.back')}
             onClick={goBack}
           >
             <Icon name={direction === 'rtl' ? 'arrow-right-s' : 'arrow-left-s'} className="size-5" />
           </Button>
-          <div className="pointer-events-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
-              aria-label={t('feed.activity.open')}
-              aria-pressed={activityOpen}
-              disabled={!activeCard}
-              onClick={() => setActivityOpen(true)}
-            >
-              <Icon name="pulse" className="size-5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
-              aria-label={t('feed.refresh')}
-              onClick={() => { void loadCards(); }}
-            >
-              <Icon name="refresh" className="size-5" />
-            </Button>
-          </div>
         </header>
 
         <div
@@ -1021,13 +1061,9 @@ export function FeedApp({
                 posts={updates[card.id]}
                 media={media[card.id]}
                 active={card.id === activeCard?.id}
+                muted={muted}
                 onRetryPosts={() => { if (card.canPost) retryUpdate(card); }}
-                onNewPost={() => { if (card.canPost) newPost(card); }}
-                onOpenComments={setCommentsCard}
-                onLike={likeCard}
-                onDownvote={downvoteCard}
                 onOpenSession={() => openCard(card)}
-                fetcher={fetcher}
                 mediaFileSrc={mediaFileSrc}
                 mediaVideoSrc={mediaVideoSrc}
                 mediaPosterSrc={mediaPosterSrc}
@@ -1049,6 +1085,12 @@ export function FeedApp({
               </Button>
             </div>
           ) : null}
+          <FeedTicker
+            text={tickerText}
+            actionsOpen={actionsOpen}
+            disabled={!activeCard}
+            onOpenActions={() => setActionsOpen(true)}
+          />
           {/* Opaque bar: interactive cards (e.g. an embedded game) take touch
               input, so swiping can't be relied on. The arrows page cards. */}
           <div className="pointer-events-auto grid grid-cols-3 items-center border-t border-border/40 bg-background px-6 pb-[calc(0.5rem+var(--oc-safe-area-bottom,0px))] pt-2">
@@ -1090,6 +1132,26 @@ export function FeedApp({
             </div>
           </div>
         </div>
+
+        <FeedCardActionsSheet
+          open={actionsOpen}
+          card={activeCard}
+          posts={activeCard ? updates[activeCard.id] : undefined}
+          downvoted={activeCard ? downvotedIds.has(activeCard.id) : false}
+          showSound={activeHasSound}
+          muted={muted}
+          fetcher={fetcher}
+          onClose={() => setActionsOpen(false)}
+          onLike={() => { if (activeCard) likeCard(activeCard, activeCard.liked !== true); }}
+          onDownvote={() => { if (activeCard) downvoteCard(activeCard); }}
+          onOpenComments={() => { setActionsOpen(false); if (activeCard) setCommentsCard(activeCard); }}
+          onNewPost={() => { if (activeCard?.canPost) newPost(activeCard); }}
+          onRetryPosts={() => { if (activeCard?.canPost) retryUpdate(activeCard); }}
+          onToggleSound={() => setMuted((current) => !current)}
+          onOpenActivity={() => { setActionsOpen(false); setActivityOpen(true); }}
+          onRefresh={() => { setActionsOpen(false); void loadCards(); }}
+          onOpenSession={() => { if (activeCard) openCard(activeCard); }}
+        />
 
         <FeedActivitySheet
           open={activityOpen}
