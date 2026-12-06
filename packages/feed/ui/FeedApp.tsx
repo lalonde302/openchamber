@@ -1115,7 +1115,7 @@ export function FeedApp({
                 className="size-14 rounded-full"
                 onClick={() => setCreateOpen(true)}
               >
-                <Icon name="add" className="size-7" />
+                <Icon name="chat-3" className="size-7" />
               </Button>
             </div>
             <div className="flex justify-end">
