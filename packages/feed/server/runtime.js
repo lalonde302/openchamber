@@ -158,6 +158,7 @@ export function createFeedRuntime({
   emitSessionCreatedEvent = null,
   readPendingRequests = null,
   supabaseVideo = null,
+  supabasePreviewSync = null,
   now = () => Date.now(),
 }) {
   const threadCache = new Map();
@@ -395,6 +396,48 @@ export function createFeedRuntime({
     return orderStoredCards(snapshots);
   };
 
+  const previewCardSnapshots = async () => {
+    const store = requireFeedStore();
+    if (supabasePreviewSync?.syncIntoStore) {
+      try {
+        await supabasePreviewSync.syncIntoStore(store);
+      } catch (error) {
+        console.warn('[feed] supabase preview sync failed:', error?.message ?? error);
+      }
+    }
+    let rows = [];
+    try {
+      rows = typeof store.readPreviewCards === 'function' ? store.readPreviewCards() : [];
+    } catch (error) {
+      throw asStoreError(error);
+    }
+    return rows.map(({ card }) => ({
+      id: card.id,
+      work: false,
+      labelKey: card.labelKey ?? 'feed.preview.kicker',
+      askable: false,
+      replyTo: '',
+      sourceSessionId: '',
+      sources: [],
+      sourceGoalId: null,
+      sessionTitle: '',
+      title: card.title || 'Preview',
+      directoryLabel: card.directoryLabel || '',
+      goalStatus: null,
+      objectiveExcerpt: '',
+      body: card.body || '',
+      answerComment: '',
+      issue: card.issue,
+      formId: null,
+      fingerprint: card.fingerprint || '',
+      createdAt: card.createdAt || 0,
+      sourceUpdatedAt: card.sourceUpdatedAt || card.preview?.updatedAt || 0,
+      sourceIdleAt: 0,
+      goalUpdatedAt: 0,
+      preview: card.preview,
+    }));
+  };
+
   /** Everything one reading of the feed is composed from. */
   const composeSnapshots = async () => {
     const sessions = await listAllSessions();
@@ -402,7 +445,8 @@ export function createFeedRuntime({
     const composed = composeCards({ sessions, archived, now: now() });
     const work = await workSnapshots(composed);
     const side = await sideCardSnapshots({ sessions, archived });
-    return [...work, ...side.questions, ...side.delegated, ...side.ideas, ...side.answers];
+    const previews = await previewCardSnapshots();
+    return [...work, ...side.questions, ...side.delegated, ...side.ideas, ...side.answers, ...previews];
   };
 
   /** A new pass, returned whole for the flows that place a card in view. */
@@ -2007,12 +2051,90 @@ export function createFeedRuntime({
     }
   };
 
+  const upsertPreviewCard = async (input) => {
+    const store = requireFeedStore();
+    const url = asNonEmptyString(input?.url);
+    if (!url) throw new FeedError(400, 'preview url is required', 'feed-invalid-preview');
+    let safeUrl;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('bad protocol');
+      safeUrl = u.toString();
+    } catch {
+      throw new FeedError(400, 'preview url is invalid', 'feed-invalid-preview');
+    }
+
+    const provider = asNonEmptyString(input?.provider) ?? 'firebase-hosting';
+    const repo = asNonEmptyString(input?.repo) ?? '';
+    const branch = asNonEmptyString(input?.branch) ?? '';
+    const commitSha = asNonEmptyString(input?.commitSha) ?? '';
+    const label = asNonEmptyString(input?.label) ?? '';
+    const rawPr = Number(input?.prNumber);
+    const prNumber = Number.isFinite(rawPr) && rawPr > 0 ? Math.trunc(rawPr) : null;
+    const title = asNonEmptyString(input?.title)
+      ?? (prNumber ? `PR #${prNumber} preview` : (branch ? `Preview: ${branch}` : 'Preview deploy'));
+    const body = asNonEmptyString(input?.body)
+      ?? [repo, branch, commitSha ? commitSha.slice(0, 12) : ''].filter(Boolean).join(' · ');
+    const nowMs = now();
+    const rawExpires = Number(input?.expiresAt);
+    const expiresAt = Number.isFinite(rawExpires) && rawExpires > 0 ? Math.trunc(rawExpires) : null;
+    const idSeed = asNonEmptyString(input?.id)
+      ?? `${provider}:${repo}:${prNumber ? `pr-${prNumber}` : branch || commitSha || safeUrl}`;
+    const id = `preview-${hashString(idSeed)}`;
+    const prUrl = asNonEmptyString(input?.prUrl) ?? '';
+
+    const card = {
+      id,
+      work: false,
+      labelKey: 'feed.preview.kicker',
+      askable: false,
+      replyTo: '',
+      sourceSessionId: '',
+      sources: [],
+      sourceGoalId: null,
+      sessionTitle: '',
+      title: clip(title, 120),
+      directoryLabel: repo || provider,
+      goalStatus: null,
+      objectiveExcerpt: '',
+      body: clip(body, 280),
+      answerComment: '',
+      issue: prNumber ? { identifier: `#${prNumber}`, title: clip(title, 120), url: prUrl } : null,
+      formId: null,
+      fingerprint: hashString(`${id}:${safeUrl}:${commitSha}`),
+      createdAt: nowMs,
+      sourceUpdatedAt: nowMs,
+      sourceIdleAt: 0,
+      goalUpdatedAt: 0,
+      preview: {
+        url: safeUrl,
+        provider,
+        branch,
+        prNumber,
+        commitSha,
+        label,
+        expiresAt,
+        updatedAt: nowMs,
+      },
+    };
+
+    try {
+      store.upsertCard(card);
+    } catch (error) {
+      throw asStoreError(error);
+    }
+
+    passStore.invalidate();
+    return { ok: true, cardId: id, url: safeUrl };
+  };
+
   return {
     getCards,
     ingestSupabaseVideo,
     getSupabaseVideoAsset,
     getCardsPage,
     createCard,
+    upsertPreviewCard,
     selectionOptions,
     recordSelectionFeedback,
     generateUpdate: (cardId, options) => runOnce(updateInflight, cardId, async () => {

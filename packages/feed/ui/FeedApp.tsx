@@ -60,15 +60,6 @@ const MAX_LOADED_CARDS = 400;
  */
 const CAPTION_CHAR_FLOOR = 120;
 
-const KICKER_ICONS = {
-  'feed.idea.kicker': 'lightbulb',
-  'feed.question.kicker': 'question',
-  'feed.answer.kicker': 'chat-3',
-  'feed.delegated.kicker': 'star',
-  'feed.authored.kicker': 'sticky-note',
-  'feed.recording.kicker': 'file-video',
-} as const;
-
 const SOURCE_KEYS = {
   'feed.idea.kicker': 'feed.idea.source',
   'feed.question.kicker': 'feed.question.source',
@@ -90,7 +81,12 @@ function GoalChip({ status }: { status: string }) {
   );
 }
 
-function PostsBlock({ state, onRetry, overlay = false }: { state: PostsState | undefined; onRetry: () => void; overlay?: boolean }) {
+function PostsBlock({ state, onRetry, lead, overlay = false }: {
+  state: PostsState | undefined;
+  onRetry: () => void;
+  lead?: React.ReactNode;
+  overlay?: boolean;
+}) {
   const { t, locale } = useI18n();
   const bodyRef = React.useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = React.useState(false);
@@ -131,14 +127,21 @@ function PostsBlock({ state, onRetry, overlay = false }: { state: PostsState | u
   const bodyClass = overlay
     ? 'text-sm leading-relaxed text-white/85 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.6)]'
     : 'text-base leading-relaxed text-foreground';
-  // A card that has not been reached yet has nothing to say: claiming it is
-  // "writing" would describe work nobody asked for.
-  if (!state) return null;
+  // The title, body and newest post share one prose block. A card that cannot
+  // post shows the same block with no caption behind it.
+  const withLead = (text: React.ReactNode, className: string) => (
+    <p className={className}>
+      {lead}
+      {lead && text ? ' ' : null}
+      {text}
+    </p>
+  );
+  if (!state) return lead ? <p className={bodyClass}>{lead}</p> : null;
   if (state.phase === 'loading') {
-    return <p className={cn(placeholderClass, 'animate-pulse')}>{t('feed.update.loading')}</p>;
+    return withLead(t('feed.update.loading'), cn(placeholderClass, 'animate-pulse'));
   }
   if (state.phase === 'deferred') {
-    return <p className={placeholderClass}>{t('feed.update.deferred')}</p>;
+    return withLead(t('feed.update.deferred'), placeholderClass);
   }
   if (state.phase === 'failed' || state.phase === 'noModel') {
     // The server answers "no small model" from the model list it can see right
@@ -147,16 +150,21 @@ function PostsBlock({ state, onRetry, overlay = false }: { state: PostsState | u
     const noModel = state.phase === 'noModel';
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className={noModel ? placeholderClass : (overlay ? 'text-base leading-relaxed text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.6)]' : 'text-base leading-relaxed text-[var(--error-text)]')}>
-          {noModel ? t('feed.smallModelMissing') : t('feed.update.failed')}
-        </p>
+        {withLead(
+          noModel ? t('feed.smallModelMissing') : t('feed.update.failed'),
+          noModel ? placeholderClass : (overlay ? 'text-base leading-relaxed text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.6)]' : 'text-base leading-relaxed text-[var(--error-text)]'),
+        )}
         <Button variant="secondary" size="sm" onClick={onRetry}>{t('feed.retry')}</Button>
       </div>
     );
   }
   return (
     <div className="flex flex-col items-start gap-1">
-      <p ref={bodyRef} className={cn(bodyClass, overlay && !expanded && 'line-clamp-2')}>{captionText}</p>
+      <p ref={bodyRef} className={cn(bodyClass, overlay && !expanded && 'line-clamp-2')}>
+        {lead}
+        {lead && captionText ? ' ' : null}
+        {captionText}
+      </p>
       {overlay && canExpand ? (
         <button
           type="button"
@@ -210,11 +218,11 @@ function CardSection({ card, index, count, rail, children }: {
     <section
       data-feed-card={card.id}
       aria-label={t('feed.position', { index: index + 1, count })}
-      className="relative h-full snap-start snap-always"
+      className="relative h-full w-full snap-start snap-always"
     >
       {rail}
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain px-6 pb-[calc(var(--feed-bottom-inset)+1rem)] pt-20">
-        <div className="mx-auto my-auto flex w-full max-w-xl flex-col gap-4 pe-14">
+        <div className="mx-auto my-auto flex w-full min-w-0 max-w-xl flex-col gap-4 break-words pe-14">
           {children}
         </div>
       </div>
@@ -222,25 +230,15 @@ function CardSection({ card, index, count, rail, children }: {
   );
 }
 
-function CardKicker({ icon, children }: { icon: 'lightbulb' | 'question' | 'chat-3' | 'star' | 'sticky-note' | 'file-video'; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-      <Icon name={icon} className="size-3.5 shrink-0" />
-      {children}
-    </span>
-  );
-}
-
 /**
- * The headline every card shares: its label, its title, and whichever facets it
- * carries. The source line names the session behind the card; a work card
- * already carries that title, so it shows its project instead.
+ * The prose that opens a card: its title, what the card carries, and the
+ * sessions behind it. Everything reads as one text block, with session names as
+ * inline links. There is no separate heading, kicker, or source row.
  */
-function CardHeadline({ card, overlay, onOpenSession, fetcher }: {
+function CardIntro({ card, overlay, onOpenSession }: {
   card: FeedCard;
   overlay: boolean;
   onOpenSession: () => void;
-  fetcher: FeedFetcher;
 }) {
   const { t } = useI18n();
   const title = card.title || card.goal?.objectiveExcerpt || card.sessionTitle || card.directoryLabel;
@@ -258,76 +256,56 @@ function CardHeadline({ card, overlay, onOpenSession, fetcher }: {
       ? [{ sessionId: card.sessionId, title: card.sessionTitle }]
       : [];
   const bodyText = card.body ?? (card.formId ? t('feed.question.body') : null);
-  const faintClass = overlay
-    ? 'text-white/75 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.5)]'
-    : 'text-muted-foreground';
-  // The session behind the card is reached through the headline and, on a work
-  // card, an explicit link on the project line. Cards with no session behind
-  // them render as plain text.
   const sessionHref = card.sessionId ? feedSessionHref(card.sessionId) : null;
+  const previewHref = typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
+    ? card.preview.url
+    : null;
   const linkClass = overlay
     ? 'hover:underline decoration-white/40 underline-offset-2'
     : 'hover:underline underline-offset-2';
   return (
-    <div className="flex flex-col gap-2">
-      {card.labelKey ? (
-        // SAFETY: the server only sends the kicker keys this surface knows.
-        <CardKicker icon={KICKER_ICONS[card.labelKey as keyof typeof KICKER_ICONS] ?? 'chat-3'}>{t(card.labelKey as never)}</CardKicker>
-      ) : null}
+    <>
       {card.goal ? <GoalChip status={card.goal.status} /> : null}
-      {sessionHref ? (
-        <a href={sessionHref} onClick={onOpenSession}>
-          <h1 dir="auto" className={cn('font-semibold leading-snug', linkClass, overlay ? 'text-lg text-white [text-shadow:0_1px_3px_rgb(0_0_0_/_0.55)]' : 'text-xl text-foreground')}>{title}</h1>
-        </a>
-      ) : (
-        <h1 dir="auto" className={cn('font-semibold leading-snug', overlay ? 'text-lg text-white [text-shadow:0_1px_3px_rgb(0_0_0_/_0.55)]' : 'text-xl text-foreground')}>{title}</h1>
-      )}
-      {card.goal?.objectiveExcerpt && card.goal.objectiveExcerpt !== title ? (
-        <p className={cn('text-sm', overlay ? 'text-white/85 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.5)]' : 'text-muted-foreground')}>{card.goal.objectiveExcerpt}</p>
-      ) : null}
-      {card.answeredComment ? (
-        <p dir="auto" className={cn('text-sm italic leading-relaxed', faintClass)}>{card.answeredComment}</p>
-      ) : null}
-      {bodyText ? (
-        <p dir="auto" className={cn('text-base leading-relaxed', overlay ? 'text-white/85 [text-shadow:0_1px_3px_rgb(0_0_0_/_0.5)]' : 'text-foreground')}>{bodyText}</p>
-      ) : null}
-      {sourceKey && sourceItems.length > 0 ? (
-        <p dir="auto" className={cn('text-xs', faintClass)}>
-          {/* SAFETY: the source keys pair with the kicker keys the server sends. */}
-          {sourceItems.map((source, sourceIndex) => (
-            <React.Fragment key={source.sessionId}>
-              {sourceIndex > 0 ? <span> · </span> : null}
-              <a href={feedSessionHref(source.sessionId)} onClick={onOpenSession} className={linkClass}>
-                {t(sourceKey, { title: source.title })}
-              </a>
-            </React.Fragment>
-          ))}
-          {card.issue ? <span className="ms-1">· {card.issue.identifier || card.issue.title}</span> : null}
-        </p>
-      ) : null}
-      {!sourceKey && (card.directoryLabel || sessionHref) ? (
-        <p className={cn('text-xs', faintClass)}>
-          {card.directoryLabel}
-          {card.directoryLabel && sessionHref ? <span> · </span> : null}
+      {title ? (
+        <>
+          {card.goal ? ' ' : null}
           {sessionHref ? (
-            <a href={sessionHref} onClick={onOpenSession} className={linkClass}>
-              {t('feed.card.open')}
+            <a href={sessionHref} onClick={onOpenSession} className={linkClass} dir="auto">
+              <span className="font-medium">{title}</span>
             </a>
-          ) : null}
-        </p>
+          ) : (
+            <span dir="auto" className="font-medium">{title}</span>
+          )}
+        </>
       ) : null}
-      {sourceKey && sourceItems.length === 0 && card.directoryLabel ? (
-        <p className={cn('text-xs', faintClass)}>{card.directoryLabel}</p>
+      {card.goal?.objectiveExcerpt && card.goal.objectiveExcerpt !== title ? (
+        <>{' '}{card.goal.objectiveExcerpt}</>
       ) : null}
-      {card.selection ? (
-        <FeedSelectionFeedback
-          cardId={card.id}
-          selection={card.selection}
-          fetcher={fetcher}
-          overlay={overlay}
-        />
+      {card.answeredComment ? <>{' '}<span dir="auto" className="italic">{card.answeredComment}</span></> : null}
+      {bodyText ? <>{' '}<span dir="auto">{bodyText}</span></> : null}
+      {sourceKey && sourceItems.length > 0 ? sourceItems.map((source, sourceIndex) => (
+        <React.Fragment key={source.sessionId}>
+          {sourceIndex > 0 ? ' · ' : ' '}
+          {/* SAFETY: the source keys pair with the kicker keys the server sends. */}
+          <a href={feedSessionHref(source.sessionId)} onClick={onOpenSession} className={linkClass} dir="auto">
+            {t(sourceKey, { title: source.title })}
+          </a>
+        </React.Fragment>
+      )) : null}
+      {!sourceKey && sessionHref ? (
+        <>
+          {' '}
+          <a href={sessionHref} onClick={onOpenSession} className={linkClass}>{t('feed.card.open')}</a>
+        </>
       ) : null}
-    </div>
+      {previewHref ? (
+        <>
+          {' · '}
+          <a href={previewHref} target="_blank" rel="noreferrer noopener" className={linkClass}>Open preview</a>
+        </>
+      ) : null}
+      {card.issue ? <>{' '}<span>· {card.issue.identifier || card.issue.title}</span></> : null}
+    </>
   );
 }
 
@@ -335,7 +313,7 @@ function CardHeadline({ card, overlay, onOpenSession, fetcher }: {
  * The action rail every card shares, stacked on the card's right edge like the
  * short-video feeds: answer the form it carries, mark it not interesting,
  * comment on it, or post a new caption when it can. The session itself is
- * reached through the headline link, not the rail.
+ * reached through an inline link in the card text, not the rail.
  */
 function CardRail({ card, overlay, liked, downvoted, onLike, onDownvote, onOpenSession, onOpenComments, onNewPost }: {
   card: FeedCard;
@@ -452,9 +430,13 @@ function FeedCardView({
   // A failed load must drop the whole overlay layout, not leave a dark panel
   // with a caption over nothing.
   const [mediaFailed, setMediaFailed] = React.useState(false);
+  const previewUrl = typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
+    ? card.preview.url
+    : null;
+  const previewMode = Boolean(previewUrl) && !mediaFailed;
   const videoSrc = card.canPlayVideo ? mediaVideoSrc(card.id) : null;
-  const videoMode = Boolean(videoSrc) && !mediaFailed;
-  const overlay = (videoMode || (card.canShowMedia && Boolean(media))) && !mediaFailed;
+  const videoMode = Boolean(videoSrc) && !mediaFailed && !previewMode;
+  const overlay = (previewMode || videoMode || (card.canShowMedia && Boolean(media))) && !mediaFailed;
   const title = card.title || card.goal?.objectiveExcerpt || card.sessionTitle || card.directoryLabel;
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = React.useState(true);
@@ -501,10 +483,21 @@ function FeedCardView({
       <section
         data-feed-card={card.id}
         aria-label={t('feed.position', { index: index + 1, count })}
-        className="relative h-full snap-start snap-always"
+        className="relative h-full w-full snap-start snap-always"
       >
         {/* The media is the card, edge to edge; the caption sits on it. */}
-        {videoSrc ? (
+        {previewMode && previewUrl ? (
+          <div className="absolute inset-0 bg-background">
+            <iframe
+              src={previewUrl}
+              title={title || 'Preview'}
+              loading="lazy"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full border-0 bg-white"
+            />
+          </div>
+        ) : videoSrc ? (
           <video
             ref={videoRef}
             src={videoSrc}
@@ -558,13 +551,19 @@ function FeedCardView({
             className="pointer-events-none absolute inset-x-0 bottom-0 -top-16 bg-gradient-to-t from-black/85 via-black/55 to-transparent"
             aria-hidden="true"
           />
-          {/* The headline and the caption stay put; only a long caption scrolls
-              between them, so reading it never pushes them off the card. The
-              action rail sits on the right edge, clear of the text. */}
-          <div className="relative flex max-h-[72%] min-h-0 flex-col gap-3 ps-6 pe-16 pb-[calc(var(--feed-bottom-inset)+1rem)]">
-            <div className="shrink-0"><CardHeadline card={card} overlay onOpenSession={onOpenSession} fetcher={fetcher} /></div>
+          {/* The whole text block scrolls when it runs long. The action rail
+              sits on the right edge, clear of the text. */}
+          <div className="relative flex max-h-[72%] min-h-0 min-w-0 flex-col gap-3 break-words ps-6 pe-16 pb-[calc(var(--feed-bottom-inset)+1rem)]">
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <PostsBlock state={posts} onRetry={onRetryPosts} overlay />
+              <PostsBlock
+                state={posts}
+                onRetry={onRetryPosts}
+                lead={<CardIntro card={card} overlay onOpenSession={onOpenSession} />}
+                overlay
+              />
+              {card.selection ? (
+                <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay />
+              ) : null}
             </div>
           </div>
         </div>
@@ -574,8 +573,15 @@ function FeedCardView({
 
   return (
     <CardSection card={card} index={index} count={count} rail={rail}>
-      <CardHeadline card={card} overlay={false} onOpenSession={onOpenSession} fetcher={fetcher} />
-      {card.canPost ? <PostsBlock state={posts} onRetry={onRetryPosts} overlay={false} /> : null}
+      <PostsBlock
+        state={card.canPost ? posts : undefined}
+        onRetry={onRetryPosts}
+        lead={<CardIntro card={card} overlay={false} onOpenSession={onOpenSession} />}
+        overlay={false}
+      />
+      {card.selection ? (
+        <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay={false} />
+      ) : null}
     </CardSection>
   );
 }
@@ -923,159 +929,162 @@ export function FeedApp({
   }, [pendingCardId, cards]);
 
   return (
-    <div
-      className="relative h-[100dvh] overflow-hidden bg-background text-foreground"
-      // SAFETY: custom CSS properties are not keys of `React.CSSProperties`.
-      style={{ '--feed-bottom-inset': 'calc(4.5rem + var(--oc-safe-area-bottom, 0px))' } as React.CSSProperties}
-    >
-      <header
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pe-3 ps-3 pt-3',
-          headerOverlay && 'bg-gradient-to-b from-black/60 to-transparent pb-6',
-        )}
-      >
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn('pointer-events-auto', headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
-          aria-label={t('feed.back')}
-          onClick={goBack}
-        >
-          <Icon name={direction === 'rtl' ? 'arrow-right-s' : 'arrow-left-s'} className="size-5" />
-        </Button>
-        <div className="pointer-events-auto flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
-            aria-label={t('feed.activity.open')}
-            aria-pressed={activityOpen}
-            disabled={!activeCard}
-            onClick={() => setActivityOpen(true)}
-          >
-            <Icon name="pulse" className="size-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
-            aria-label={t('feed.refresh')}
-            onClick={() => { void loadCards(); }}
-          >
-            <Icon name="refresh" className="size-5" />
-          </Button>
-        </div>
-      </header>
-
+    <div className="flex h-[100dvh] justify-center bg-muted">
+      {/* One short-video frame: a 9:16 column, never wider than the screen. */}
       <div
-        ref={pullIndicatorRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center opacity-0"
+        className="relative h-full w-full max-w-[56.25dvh] overflow-hidden bg-background text-foreground"
+        // SAFETY: custom CSS properties are not keys of `React.CSSProperties`.
+        style={{ '--feed-bottom-inset': 'calc(4.5rem + var(--oc-safe-area-bottom, 0px))' } as React.CSSProperties}
       >
-        <span className="flex size-10 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-md">
-          <Icon name="refresh" className="size-5" />
-        </span>
-      </div>
-
-      {listLoading ? (
-        <div className="flex h-full items-center justify-center px-6">
-          <p className="text-sm text-muted-foreground">{t('feed.loading')}</p>
-        </div>
-      ) : null}
-
-      {!listLoading && listFailed ? (
-        <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
-          <p className="text-base text-foreground">{t('feed.error.title')}</p>
-          <Button variant="secondary" size="sm" onClick={() => { void loadCards(); }}>{t('feed.retry')}</Button>
-        </div>
-      ) : null}
-
-      {!listLoading && !listFailed && cardCount === 0 ? (
-        <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="text-base font-medium text-foreground">{t('feed.empty.title')}</p>
-          <p className="text-sm text-muted-foreground">{t('feed.empty.body')}</p>
-        </div>
-      ) : null}
-
-      {!listLoading && !listFailed && cardCount > 0 ? (
-        <div
-          ref={scrollerRef}
-          onScroll={handleScroll}
-          aria-busy={loadingMore}
-          className="h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain"
+        <header
+          className={cn(
+            'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pe-3 ps-3 pt-3',
+            headerOverlay && 'bg-gradient-to-b from-black/60 to-transparent pb-6',
+          )}
         >
-          {cards ? cards.map((card, position) => (
-            <FeedCardView
-              key={`${card.id}-${position}`}
-              card={card}
-              index={position}
-              count={cardCount}
-              posts={updates[card.id]}
-              media={media[card.id]}
-              active={card.id === activeCard?.id}
-              onRetryPosts={() => { if (card.canPost) retryUpdate(card); }}
-              onNewPost={() => { if (card.canPost) newPost(card); }}
-              onOpenComments={setCommentsCard}
-              onLike={likeCard}
-              onDownvote={downvoteCard}
-              onOpenSession={() => openCard(card)}
-              fetcher={fetcher}
-              mediaFileSrc={mediaFileSrc}
-              mediaVideoSrc={mediaVideoSrc}
-              mediaPosterSrc={mediaPosterSrc}
-            />
-          )) : null}
-        </div>
-      ) : null}
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30">
-        {loadMoreFailed ? (
-          <div className="flex justify-center pb-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn('pointer-events-auto', headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
+            aria-label={t('feed.back')}
+            onClick={goBack}
+          >
+            <Icon name={direction === 'rtl' ? 'arrow-right-s' : 'arrow-left-s'} className="size-5" />
+          </Button>
+          <div className="pointer-events-auto flex items-center gap-1">
             <Button
-              variant="secondary"
-              size="sm"
-              className="pointer-events-auto"
-              onClick={() => { setLoadMoreFailed(false); void loadMore(); }}
+              variant="ghost"
+              size="icon"
+              className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
+              aria-label={t('feed.activity.open')}
+              aria-pressed={activityOpen}
+              disabled={!activeCard}
+              onClick={() => setActivityOpen(true)}
             >
-              {t('feed.retry')}
+              <Icon name="pulse" className="size-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(headerOverlay && 'text-white hover:bg-white/15 hover:text-white')}
+              aria-label={t('feed.refresh')}
+              onClick={() => { void loadCards(); }}
+            >
+              <Icon name="refresh" className="size-5" />
             </Button>
           </div>
-        ) : null}
-        <div className="flex justify-center border-t border-border/40 bg-background/85 pb-[calc(0.5rem+var(--oc-safe-area-bottom,0px))] pt-2 backdrop-blur-md">
-          <Button
-            variant="default"
-            size="icon"
-            aria-label={t('feed.create.open')}
-            aria-pressed={createOpen}
-            className="pointer-events-auto size-14 rounded-full"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Icon name="add" className="size-7" />
-          </Button>
+        </header>
+
+        <div
+          ref={pullIndicatorRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center opacity-0"
+        >
+          <span className="flex size-10 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-md">
+            <Icon name="refresh" className="size-5" />
+          </span>
         </div>
+
+        {listLoading ? (
+          <div className="flex h-full items-center justify-center px-6">
+            <p className="text-sm text-muted-foreground">{t('feed.loading')}</p>
+          </div>
+        ) : null}
+
+        {!listLoading && listFailed ? (
+          <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-base text-foreground">{t('feed.error.title')}</p>
+            <Button variant="secondary" size="sm" onClick={() => { void loadCards(); }}>{t('feed.retry')}</Button>
+          </div>
+        ) : null}
+
+        {!listLoading && !listFailed && cardCount === 0 ? (
+          <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-2 px-6 text-center">
+            <p className="text-base font-medium text-foreground">{t('feed.empty.title')}</p>
+            <p className="text-sm text-muted-foreground">{t('feed.empty.body')}</p>
+          </div>
+        ) : null}
+
+        {!listLoading && !listFailed && cardCount > 0 ? (
+          <div
+            ref={scrollerRef}
+            onScroll={handleScroll}
+            aria-busy={loadingMore}
+            className="h-full snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-contain"
+          >
+            {cards ? cards.map((card, position) => (
+              <FeedCardView
+                key={`${card.id}-${position}`}
+                card={card}
+                index={position}
+                count={cardCount}
+                posts={updates[card.id]}
+                media={media[card.id]}
+                active={card.id === activeCard?.id}
+                onRetryPosts={() => { if (card.canPost) retryUpdate(card); }}
+                onNewPost={() => { if (card.canPost) newPost(card); }}
+                onOpenComments={setCommentsCard}
+                onLike={likeCard}
+                onDownvote={downvoteCard}
+                onOpenSession={() => openCard(card)}
+                fetcher={fetcher}
+                mediaFileSrc={mediaFileSrc}
+                mediaVideoSrc={mediaVideoSrc}
+                mediaPosterSrc={mediaPosterSrc}
+              />
+            )) : null}
+          </div>
+        ) : null}
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30">
+          {loadMoreFailed ? (
+            <div className="flex justify-center pb-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="pointer-events-auto"
+                onClick={() => { setLoadMoreFailed(false); void loadMore(); }}
+              >
+                {t('feed.retry')}
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex justify-center border-t border-border/40 bg-background/85 pb-[calc(0.5rem+var(--oc-safe-area-bottom,0px))] pt-2 backdrop-blur-md">
+            <Button
+              variant="default"
+              size="icon"
+              aria-label={t('feed.create.open')}
+              aria-pressed={createOpen}
+              className="pointer-events-auto size-14 rounded-full"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Icon name="add" className="size-7" />
+            </Button>
+          </div>
+        </div>
+
+        <FeedActivitySheet
+          open={activityOpen}
+          fetcher={fetcher}
+          cardId={activeCard?.id ?? null}
+          onClose={() => setActivityOpen(false)}
+        />
+
+        <FeedCommentsSheet
+          open={commentsCard !== null}
+          cardId={commentsCard?.id ?? ''}
+          fetcher={fetcher}
+          onCards={receiveCards}
+          onClose={() => setCommentsCard(null)}
+        />
+
+        <FeedCreateSheet
+          open={createOpen}
+          fetcher={fetcher}
+          onClose={() => setCreateOpen(false)}
+          onCreated={receiveCreated}
+        />
       </div>
-
-      <FeedActivitySheet
-        open={activityOpen}
-        fetcher={fetcher}
-        cardId={activeCard?.id ?? null}
-        onClose={() => setActivityOpen(false)}
-      />
-
-      <FeedCommentsSheet
-        open={commentsCard !== null}
-        cardId={commentsCard?.id ?? ''}
-        fetcher={fetcher}
-        onCards={receiveCards}
-        onClose={() => setCommentsCard(null)}
-      />
-
-      <FeedCreateSheet
-        open={createOpen}
-        fetcher={fetcher}
-        onClose={() => setCreateOpen(false)}
-        onCreated={receiveCreated}
-      />
     </div>
   );
 }

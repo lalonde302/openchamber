@@ -655,19 +655,23 @@ by a comment.
   fetcher and media resolver. There is no in-app button or row to open the
   feed.
 - `packages/feed/ui/FeedApp.tsx` owns the scroller and one card component
-  for every card. The card renders its label, title and facets, then an action
-  rail stacked on the card's right edge in a fixed order: answer the form it
-  carries, like the card, mark the card not interesting, comment (count under the
-  icon), and post a new caption when it can. A thumbs-down records a skip and
-  leaves the card visible. The headline
-  links to the card's session, using the title for a work card and the source
-  line for anything else. A work card's project line has an explicit Open
-  session link. A recording card fills the frame with its video, starts it
-  muted when it becomes active, and shows a sound button to unmute it.
-  Every source session a record card names is its own link, so a delegated
-  card with several weak sources does not fold them under the first one's
-  href. Session access is a link, not a control. The comment badge counts
-  comments. It calls the routes through `runtimeFetch`. It requests
+  for every card. The surface is a single centered column capped at 9:16 of the
+  viewport height, so wide windows get a phone-sized frame and narrow ones fill
+  the screen. Cards fill that frame and the vertical scroller clips the
+  horizontal axis, so long text cannot pan a card sideways. Each card renders
+  one prose block: the title opens it, followed by what the card carries and
+  the newest caption. Session names are inline links; there is no separate
+  heading, kicker, or source row. The action rail stacks on the card's right
+  edge in a fixed order: answer the form it carries, like the card, mark the
+  card not interesting, comment (count under the icon), and post a new caption
+  when it can. A thumbs-down records a skip and leaves the card visible. A
+  work card's title links to its session, and an explicit Open session link
+  stays in the same block. A recording card fills the frame with its video,
+  starts it muted when it becomes active, and shows a sound button to unmute
+  it. Every source session a record card names is its own inline link, so a
+  delegated card with several weak sources does not fold them under the first
+  one's href. Session access is a link, not a control. The comment badge
+  counts comments. It calls the routes through `runtimeFetch`. It requests
   suggestions after the work cards settle, so a slow or missing small model
   never holds up the feed. The refreshed list replaces the view only while the
   reader is still at the first card; otherwise the stored suggestions join the

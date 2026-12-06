@@ -157,6 +157,7 @@ const CARD_COLUMNS = {
   selection_json: "TEXT NOT NULL DEFAULT ''",
   video_object_path: "TEXT NOT NULL DEFAULT ''",
   video_poster_path: "TEXT NOT NULL DEFAULT ''",
+  preview_json: "TEXT NOT NULL DEFAULT ''",
   created_at_ms: 'INTEGER NOT NULL DEFAULT 0',
 };
 
@@ -294,9 +295,47 @@ const parseSelection = (value) => {
   }
 };
 
+const parsePreview = (value) => {
+  if (!value) return null;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(parsed)) return null;
+  const url = asNonEmptyString(parsed.url);
+  if (!url) return null;
+  let safeUrl = '';
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' || u.protocol === 'http:') safeUrl = u.toString();
+  } catch {
+    return null;
+  }
+  if (!safeUrl) return null;
+  const preview = { url: safeUrl };
+  const provider = asNonEmptyString(parsed.provider);
+  if (provider) preview.provider = provider;
+  const branch = asNonEmptyString(parsed.branch);
+  if (branch) preview.branch = branch;
+  const commitSha = asNonEmptyString(parsed.commitSha);
+  if (commitSha) preview.commitSha = commitSha;
+  const label = asNonEmptyString(parsed.label);
+  if (label) preview.label = label;
+  const prNumber = Number(parsed.prNumber);
+  if (Number.isFinite(prNumber) && prNumber > 0) preview.prNumber = Math.trunc(prNumber);
+  const expiresAt = toTimestamp(parsed.expiresAt);
+  if (expiresAt > 0) preview.expiresAt = expiresAt;
+  const updatedAt = toTimestamp(parsed.updatedAt);
+  if (updatedAt > 0) preview.updatedAt = updatedAt;
+  return preview;
+};
+
 const cardFromRow = (row) => {
   const createdAt = toTimestamp(row.created_at_ms);
   const selection = parseSelection(row.selection_json);
+  const preview = parsePreview(row.preview_json);
   const card = {
     id: row.id,
     work: row.work === 1,
@@ -323,6 +362,7 @@ const cardFromRow = (row) => {
     goalUpdatedAt: toTimestamp(row.goal_updated_at),
   };
   if (selection) card.selection = selection;
+  if (preview) card.preview = preview;
   if (createdAt > 0) card.createdAt = createdAt;
   if (row.video_object_path) {
     card.video = { objectPath: row.video_object_path, posterPath: row.video_poster_path || '' };
@@ -356,6 +396,7 @@ const normalizeCard = (card) => {
     })
     .filter(Boolean)
     .slice(0, 6);
+  const preview = parsePreview(card?.preview ? JSON.stringify(card.preview) : card?.preview_json);
   const normalized = {
     id,
     work,
@@ -390,6 +431,7 @@ const normalizeCard = (card) => {
     goalUpdatedAt: toTimestamp(card.goalUpdatedAt),
   };
   if (selection) normalized.selection = selection;
+  if (preview) normalized.preview = preview;
   return normalized;
 };
 
@@ -562,22 +604,22 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
     );
   };
 
-  const upsertCard = (card) => {
+  const writeCardRow = (card) => {
     const timestamp = now();
     db.run(
       `INSERT INTO feed_cards
         (id, kind, work, label_key, askable, reply_to,
          source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
          goal_status, objective_excerpt, body, answer_comment, issue_identifier, issue_title,
-         issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, created_at_ms,
+         issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, preview_json, created_at_ms,
          source_updated_at, source_idle_at, goal_updated_at,
          hidden, legacy_import_done, created_at, updated_at)
-       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          kind = '',
          work = excluded.work,
          label_key = excluded.label_key,
-                  askable = excluded.askable,
+         askable = excluded.askable,
          reply_to = excluded.reply_to,
          source_session_id = excluded.source_session_id,
          source_session_ids = excluded.source_session_ids,
@@ -597,6 +639,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
          selection_json = excluded.selection_json,
          video_object_path = excluded.video_object_path,
          video_poster_path = excluded.video_poster_path,
+         preview_json = excluded.preview_json,
          created_at_ms = excluded.created_at_ms,
          source_updated_at = excluded.source_updated_at,
          source_idle_at = excluded.source_idle_at,
@@ -608,7 +651,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
         card.id,
         card.work ? 1 : 0,
         card.labelKey ?? '',
-                card.askable ? 1 : 0,
+        card.askable ? 1 : 0,
         card.replyTo,
         card.sourceSessionId,
         JSON.stringify(card.sources ?? []),
@@ -628,6 +671,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
         card.selection ? JSON.stringify(card.selection) : '',
         card.video?.objectPath ?? '',
         card.video?.posterPath ?? '',
+        card.preview ? JSON.stringify(card.preview) : '',
         card.createdAt,
         card.sourceUpdatedAt,
         card.sourceIdleAt,
@@ -680,7 +724,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
 
       for (const { card, legacyPosts } of inputs) {
         const imported = isImported(card.id);
-        upsertCard(card);
+        writeCardRow(card);
         if (imported || !card.work || legacyPosts.length === 0) continue;
         for (const post of legacyPosts) insertPost(card.id, post);
         trimPosts(card.id);
@@ -705,7 +749,7 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
       `SELECT id, work, label_key, askable, reply_to,
               source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
               goal_status, objective_excerpt, body, answer_comment, issue_identifier, issue_title,
-              issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, created_at_ms,
+              issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, preview_json, created_at_ms,
               source_updated_at, source_idle_at, goal_updated_at
        FROM feed_cards WHERE hidden = 0 AND id IN (${marks})`,
       wanted,
@@ -1043,10 +1087,41 @@ export const openFeedStore = (db, { now = () => Date.now() } = {}) => {
     }
   };
 
+  const upsertCard = (card) => {
+    const normalized = normalizeCard(card);
+    db.transaction(() => {
+      writeCardRow(normalized);
+    });
+    return normalized;
+  };
+
+  const readCard = (cardId) => {
+    const id = asNonEmptyString(cardId);
+    if (!id) return null;
+    return readCards([id]).get(id) ?? null;
+  };
+
+  const readPreviewCards = () => {
+    const rows = db.all(
+      `SELECT id, work, label_key, askable, reply_to,
+              source_session_id, source_session_ids, source_goal_id, session_title, title, directory_label,
+              goal_status, objective_excerpt, body, answer_comment, issue_identifier, issue_title,
+              issue_url, form_id, fingerprint, selection_json, video_object_path, video_poster_path, preview_json, created_at_ms,
+              source_updated_at, source_idle_at, goal_updated_at
+       FROM feed_cards
+       WHERE hidden = 0 AND preview_json != ''
+       ORDER BY updated_at DESC`
+    );
+    return rows.map((row) => ({ card: cardFromRow(row), posts: [], commentCount: 0, liked: false }));
+  };
+
   return {
     readImportedCardIds,
     syncCards,
     readCards,
+    readCard,
+    readPreviewCards,
+    upsertCard,
     readPosts,
     appendPost,
     appendComments,

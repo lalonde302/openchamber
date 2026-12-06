@@ -58,6 +58,17 @@ export type FeedCard = {
   canPlayVideo: boolean;
   /** The object paths the server resolves through its own allowlisted source. */
   video?: { objectPath: string; posterPath: string };
+  /** A live web preview (e.g. Firebase preview deploy) embeddable as an iframe card. */
+  preview?: {
+    url: string;
+    provider?: string;
+    branch?: string;
+    prNumber?: number | null;
+    commitSha?: string;
+    label?: string;
+    expiresAt?: number | null;
+    updatedAt?: number;
+  };
   /** Comments the card already holds. */
   commentCount: number;
   /** Explicit positive signal from the reader. */

@@ -11,3 +11,4 @@ export { createAnswerStore } from './answers.js';
 export { createDelegatedStore } from './delegated.js';
 export { createSelectionFeedbackStore } from './selection-feedback.js';
 export { createSupabaseVideoIngest } from './supabase-video.js';
+export { createSupabasePreviewSync } from './supabase-previews.js';

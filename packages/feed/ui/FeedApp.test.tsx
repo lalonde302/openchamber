@@ -107,6 +107,33 @@ async function mountFeed(fetcher: FeedFetcher) {
   return { container, root };
 }
 
+test('cards stay in one portrait column and cannot pan sideways', async () => {
+  const { restore } = installDom();
+  const fetcher: FeedFetcher = async (path) => {
+    if (path === '/api/feed/cards') return new Response(JSON.stringify(CARDS_BODY), { headers: JSON_HEADERS });
+    if (path === '/api/feed/cards/ses_goal/media') return new Response(JSON.stringify({ media: { path: '/tmp/frame.png' } }), { headers: JSON_HEADERS });
+    return new Response(JSON.stringify({ error: 'unexpected request' }), { status: 500, headers: JSON_HEADERS });
+  };
+
+  try {
+    const { container, root } = await mountFeed(fetcher);
+    const frame = container.firstElementChild?.firstElementChild;
+    expect(frame?.className).toContain('max-w-[56.25dvh]');
+    expect(frame?.className).toContain('overflow-hidden');
+
+    const scroller = container.querySelector('[class*="snap-y"]');
+    expect(scroller?.className).toContain('overflow-x-hidden');
+    for (const card of container.querySelectorAll('[data-feed-card]')) {
+      expect(card.className).toContain('w-full');
+    }
+    expect(container.querySelector('[data-feed-card="ses_goal"]')?.textContent).toContain('Ship the feed');
+
+    await act(async () => root.unmount());
+  } finally {
+    await restore();
+  }
+});
+
 test('a card opens its comments, and its sessions live on a separate affordance', async () => {
   const { restore } = installDom();
   const recorded: RecordedRequest[] = [];
@@ -430,6 +457,9 @@ test('every session a card names is linked, and a work card shows an explicit li
     const workCard = container.querySelector('[data-feed-card="ses_goal"]');
     const openLinks = Array.from(workCard?.querySelectorAll<HTMLAnchorElement>('a[href="index.html?session=ses_goal"]') ?? []);
     expect(openLinks.some((link) => link.textContent === 'Open session')).toBe(true);
+    // The card reads as one prose block, with no separate title heading.
+    expect(workCard?.querySelector('h1')).toBeNull();
+    expect(container.querySelector('[data-feed-card="delegated-1"] h1')).toBeNull();
 
     // A delegated card's sources each lead to their own session.
     const delegated = container.querySelector('[data-feed-card="delegated-1"]');
@@ -660,7 +690,7 @@ test('a long caption is clamped until more is tapped', async () => {
     const { container, root } = await mountFeed(fetcher);
     const clamped = container.querySelector('p.line-clamp-2');
     expect(clamped).not.toBeNull();
-    expect(clamped?.textContent).toBe(longCaption);
+    expect(clamped?.textContent).toContain(longCaption);
 
     const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
     if (!toggle) throw new Error('the more control is missing');
@@ -1049,12 +1079,12 @@ test('a pull while the first card content is scrolled stays with the content', a
     const { container, root } = await mountFeed(fetcher);
     const card = container.querySelector<HTMLElement>('[data-feed-card="ses_goal"]');
     const content = card?.querySelector<HTMLElement>('[class*="overflow-y-auto"]');
-    const headline = content?.querySelector<HTMLElement>('h1');
-    if (!content || !headline) throw new Error('the card content is missing');
+    const text = content?.querySelector<HTMLElement>('p');
+    if (!content || !text) throw new Error('the card content is missing');
     Object.defineProperty(content, 'scrollTop', { configurable: true, value: 40 });
 
     recorded.length = 0;
-    await pull(headline);
+    await pull(text);
 
     expect(recorded).not.toContain('/api/feed/cards');
     await act(async () => root.unmount());

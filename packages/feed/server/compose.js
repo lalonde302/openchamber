@@ -275,6 +275,18 @@ export const cardFor = ({ card, posts = [], commentCount = 0, liked = false }) =
     video: card.video
       ? { objectPath: card.video.objectPath, posterPath: card.video.posterPath ?? '' }
       : undefined,
+    preview: card.preview
+      ? {
+        url: card.preview.url,
+        provider: card.preview.provider ?? 'web',
+        branch: card.preview.branch ?? '',
+        prNumber: card.preview.prNumber ?? null,
+        commitSha: card.preview.commitSha ?? '',
+        label: card.preview.label ?? '',
+        expiresAt: card.preview.expiresAt ?? null,
+        updatedAt: card.preview.updatedAt ?? card.sourceUpdatedAt ?? 0,
+      }
+      : undefined,
     selection: card.selection ?? undefined,
     commentCount,
     liked: liked === true,

@@ -109,6 +109,33 @@ export function registerFeedRoutes(app, { feedRuntime, isEnterpriseMode = () => 
     }
   });
 
+  // CI publishes a deploy preview (e.g. Firebase Hosting preview channel) as a
+  // feed card. Auth is a shared secret so GitHub Actions can post without a
+  // user session.
+  app.post('/api/feed/previews', express.json({ limit: '16kb' }), async (req, res) => {
+    try {
+      const expected = asNonEmptyString(process.env.OPENCHAMBER_FEED_PREVIEW_SECRET);
+      if (!expected) {
+        res.status(503).json({ error: 'preview publishing is not configured', code: 'feed-preview-unconfigured' });
+        return;
+      }
+      const header = String(req?.headers?.authorization ?? '');
+      const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+      const token = bearer || asNonEmptyString(req?.headers?.['x-feed-preview-secret']) || '';
+      if (!token || token !== expected) {
+        res.status(401).json({ error: 'invalid preview token', code: 'feed-preview-unauthorized' });
+        return;
+      }
+      if (typeof feedRuntime.upsertPreviewCard !== 'function') {
+        res.status(501).json({ error: 'preview cards are not supported', code: 'feed-preview-unsupported' });
+        return;
+      }
+      res.json(await feedRuntime.upsertPreviewCard(req?.body ?? {}));
+    } catch (error) {
+      respondError(res, error, 'preview upsert');
+    }
+  });
+
   // Pickers for correcting a card's setup: the configured projects and the
   // model/agent catalogues for one of them.
   app.get('/api/feed/selection-options', async (req, res) => {

@@ -17,6 +17,7 @@ import {
   createDelegatedStore,
   createSelectionFeedbackStore,
   createSupabaseVideoIngest,
+  createSupabasePreviewSync,
   createFeedDelegator,
   createFeedStore,
   registerFeedRoutes,
@@ -259,6 +260,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       environmentStore,
       environmentRuntime,
       listConfiguredProjects,
+      getDefaultDirectory,
       projectConfigRuntime,
       projectContextRuntime,
       agentMemoryRuntime,
@@ -425,6 +427,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     const feedStore = createFeedStore({ dataDir: openchamberDataDir });
     const delegatedStore = createDelegatedStore({ dataDir: openchamberDataDir });
     const supabaseVideo = createSupabaseVideoIngest({ delegatedStore });
+    const supabasePreviewSync = createSupabasePreviewSync();
     registerFeedRoutes(app, {
       feedRuntime: createFeedRuntime({
         buildOpenCodeUrl,
@@ -443,6 +446,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
         emitSessionCreatedEvent,
         readPendingRequests,
         supabaseVideo,
+        supabasePreviewSync,
       }),
       isEnterpriseMode,
     });
