@@ -14,27 +14,33 @@ export function CommentComposer({
   running,
   failed,
   onSend,
+  onRunAgent,
 }: {
   label: string;
   running: boolean;
   failed: boolean;
   onSend: (text: string) => Promise<void>;
+  onRunAgent?: (text: string) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const dispatch = async (handler: (value: string) => Promise<void>) => {
     const value = text.trim();
     if (!value || running || sending) return;
     setText('');
     setSending(true);
     try {
-      await onSend(value);
+      await handler(value);
     } finally {
       setSending(false);
     }
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await dispatch(onSend);
   };
 
   return (
@@ -47,11 +53,22 @@ export function CommentComposer({
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={2}
-        placeholder={t('feed.comments.placeholder')}
+        placeholder={t('feed.chat.placeholder')}
         className="w-full resize-none rounded-lg border border-border/60 bg-background px-2.5 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <div className="flex items-center justify-end gap-2">
-        <span className="text-xs text-muted-foreground">{running ? t('feed.comments.working') : null}</span>
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{running ? t('feed.comments.working') : null}</span>
+        {onRunAgent ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={running || sending || !text.trim()}
+            onClick={() => { void dispatch(onRunAgent); }}
+          >
+            {t('feed.chat.runAgent')}
+          </Button>
+        ) : null}
         <Button type="submit" size="sm" disabled={running || sending || !text.trim()}>
           {t('feed.comments.send')}
         </Button>

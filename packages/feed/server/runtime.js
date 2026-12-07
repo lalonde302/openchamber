@@ -50,6 +50,7 @@ import {
   AUTHORED_TITLE_CHAR_LIMIT,
   CARD_PROJECT_RESPONSE_SCHEMA,
   CARD_SELECTION_RESPONSE_SCHEMA,
+  buildAgentLaunchPrompt,
   buildAnswerPrompt,
   buildAnswerSystemPrompt,
   buildAuthoredCardPrompt,
@@ -1006,11 +1007,13 @@ export function createFeedRuntime({
         }
         : null,
     }));
-    const client = createClient(directory || null);
+    const latestAsked = rows.filter((row) => row.outcome === 'asked' && row.targetSessionId).at(-1);
+    const runningSessionId = latestAsked?.targetSessionId || targetSessionId;
+    const client = createClient(runningSessionId === targetSessionId ? (directory || null) : null);
     let running = false;
     try {
       const page = await client.message.list({
-        sessionID: targetSessionId,
+        sessionID: runningSessionId,
         limit: 5,
         order: 'desc',
       });
@@ -1050,18 +1053,62 @@ export function createFeedRuntime({
       projectLabel: entry.card.directoryLabel,
       sessionId: entry.card.sourceSessionId,
       issues: entry.card.issue ? [entry.card.issue] : [],
+      preview: entry.card.preview ?? null,
     };
   };
 
   const readComments = async (cardId) => {
     const entry = await requireCard(cardId);
-    // A card with no session of its own has nothing to run in and nothing
-    // running: its exchange is the card's own comment log.
+    // A card with no session of its own only hits the session store when
+    // one of its comments spun up an agent session.
     if (!entry.card.sourceSessionId) {
       const rows = storedCommentRows(cardId);
+      const askedRows = rows.filter((row) => row.outcome === 'asked' && row.targetSessionId);
+      if (askedRows.length === 0) {
+        return {
+          messages: rows.map((row) => ({ id: row.id, role: row.role, text: row.text, at: row.at })),
+          running: false,
+        };
+      }
+      const titleBySession = new Map();
+      for (const row of askedRows) {
+        if (titleBySession.has(row.targetSessionId)) continue;
+        try {
+          const session = await createClient(null).session.get({ sessionID: row.targetSessionId });
+          const title = asNonEmptyString(session?.title);
+          if (title) titleBySession.set(row.targetSessionId, title);
+        } catch {
+          // A gone session drops its provenance title; the comment stays.
+        }
+      }
+      const latestAsked = askedRows[askedRows.length - 1];
+      let running = false;
+      try {
+        const page = await createClient(null).message.list({
+          sessionID: latestAsked.targetSessionId,
+          limit: 5,
+          order: 'desc',
+        });
+        running = isRunningRows(page?.data);
+      } catch {
+        running = false;
+      }
       return {
-        messages: rows.map((row) => ({ id: row.id, role: row.role, text: row.text, at: row.at })),
-        running: false,
+        messages: rows.map((row) => ({
+          id: row.id,
+          role: row.role,
+          text: row.text,
+          at: row.at,
+          ...(row.outcome === 'asked' && row.targetSessionId
+            ? {
+              askedIn: {
+                sessionId: row.targetSessionId,
+                title: titleBySession.get(row.targetSessionId) ?? row.targetSessionId,
+              },
+            }
+            : {}),
+        })),
+        running,
       };
     }
     const row = await requireFeedSession(entry.card.sourceSessionId);
@@ -1251,12 +1298,47 @@ export function createFeedRuntime({
   const runComment = async (cardId, body) => {
     const text = clip(asNonEmptyString(body?.text) ?? '', COMMENT_TEXT_LIMIT).trim();
     if (!text) throw new FeedError(400, 'a comment is required', 'comment-required');
+    const mode = asNonEmptyString(body?.mode) ?? '';
     const entry = await requireCard(cardId);
     // The id is minted before the first model call, so a failed model call has
     // its own trace group even though the comment itself is not in the log yet.
     // Nothing is written to the comment log until the outcome is known.
     const at = now();
     const commentId = nextCommentId(at);
+
+    if (mode === 'agent') {
+      return runAgentSpinUp(cardId, { text, entry, at, commentId });
+    }
+
+    if (mode === 'chat') {
+      const card = cardContextFor(entry);
+      if (entry.card.sourceSessionId) {
+        let row = null;
+        try {
+          row = await requireFeedSession(entry.card.sourceSessionId);
+        } catch {
+          row = null;
+        }
+        if (row) {
+          const { describeSmallModel } = await getSmallModelService();
+          const described = await describeSmallModel({ directory: row.directory || undefined });
+          if (!described) throw new FeedError(404, 'no small model is configured', 'small-model-unavailable');
+          if (described.hasLogin === false) {
+            throw new FeedError(503, 'the small model has no credentials', 'small-model-unavailable');
+          }
+          return runCardAnswer(cardId, {
+            text,
+            intent: { action: 'answer', depth: 0, reading: '' },
+            card,
+            row,
+            described,
+            startedAt: at,
+            commentId,
+          });
+        }
+      }
+      return runDetachedAnswer(cardId, { text, startedAt: at, commentId, skipIntent: true });
+    }
 
     // A card its writer marked not askable, or one with no session to run in,
     // is answered from its own material: nothing here prompts a session.
@@ -1352,7 +1434,7 @@ export function createFeedRuntime({
    * without touching any session. Even a comment that plainly asks for work is
    * answered here, because the card owns no session, or its writer chose not to
    * let one run. */
-  const runDetachedAnswer = async (cardId, { text, startedAt, commentId }) => {
+  const runDetachedAnswer = async (cardId, { text, startedAt, commentId, skipIntent = false }) => {
     const entry = await requireCard(cardId);
     const { describeSmallModel } = await getSmallModelService();
     const described = await describeSmallModel();
@@ -1361,15 +1443,17 @@ export function createFeedRuntime({
       throw new FeedError(503, 'the small model has no credentials', 'small-model-unavailable');
     }
     const card = cardContextFor(entry);
-    const intent = await runIntentReading({
-      comment: text,
-      card,
-      directory: undefined,
-      groupId: commentId,
-      cardId,
-      sessionId: '',
-      label: entry.card.title,
-    });
+    const intent = skipIntent
+      ? { action: 'answer', depth: 0, reading: '' }
+      : await runIntentReading({
+        comment: text,
+        card,
+        directory: undefined,
+        groupId: commentId,
+        cardId,
+        sessionId: '',
+        label: entry.card.title,
+      });
     let history = '';
     try {
       history = storedCommentRows(cardId).slice(-ANSWER_COMMENT_MESSAGES)
@@ -1833,13 +1917,15 @@ export function createFeedRuntime({
     const sessionId = asNonEmptyString(created?.id);
     if (!sessionId) throw new Error('failed to create session');
     const createdAt = now();
+    let messageId = '';
     try {
-      await client.session.prompt({ sessionID: sessionId, text: context });
+      const prompted = await client.session.prompt({ sessionID: sessionId, text: context });
+      messageId = asNonEmptyString(prompted?.info?.id) ?? '';
     } catch (error) {
       await removeCardSession(client, sessionId);
       throw error;
     }
-    return { client, sessionId, title, directory, selection, createdAt };
+    return { client, sessionId, messageId, title, directory, selection, createdAt };
   };
 
   /** Announce the session only once its card is stored and cannot be rolled back. */
@@ -1856,6 +1942,84 @@ export function createFeedRuntime({
     } catch (error) {
       console.warn('[feed] card session event failed:', error?.message ?? error);
     }
+  };
+
+  /** Spin up a fresh OpenChamber session grounded in the card and its chat. */
+  const runAgentSpinUp = async (cardId, { text, entry, at, commentId }) => {
+    const card = cardContextFor(entry);
+    let selection = entry.card.selection ?? null;
+    if (!selection?.directory) {
+      let sourceDirectory = '';
+      if (entry.card.sourceSessionId) {
+        try {
+          sourceDirectory = (await requireFeedSession(entry.card.sourceSessionId)).directory || '';
+        } catch {
+          sourceDirectory = '';
+        }
+      }
+      const feedback = await cardFeedbackLines();
+      const projects = await cardProjectChoices();
+      let project = sourceDirectory
+        ? (projects.find((item) => item.directory === sourceDirectory) ?? null)
+        : null;
+      const brief = [
+        card.title ? `Card: ${card.title}` : '',
+        card.projectLabel ? `Project: ${card.projectLabel}` : '',
+        card.preview?.url ? `Preview URL: ${card.preview.url}` : '',
+        card.preview?.branch ? `Branch: ${card.preview.branch}` : '',
+        `Request: ${text}`,
+      ].filter(Boolean).join('\n');
+      if (!sourceDirectory) {
+        project = await decideCardProject({ context: brief, cardId, projects, feedback });
+        if (!project && projects.length > 0) {
+          const haystack = `${card.projectLabel} ${card.title}`.toLocaleLowerCase();
+          project = projects.find((item) => item.label && haystack.includes(item.label.toLocaleLowerCase())) ?? null;
+        }
+      }
+      const directory = sourceDirectory || project?.directory || defaultDirectory();
+      selection = await decideCardSelection({
+        context: brief,
+        cardId,
+        project,
+        directory,
+        feedback,
+      });
+    }
+
+    let history = '';
+    try {
+      history = storedCommentRows(cardId).slice(-ANSWER_COMMENT_MESSAGES)
+        .map((comment) => `${comment.role}: ${clip(comment.text, ANSWER_HEAD_CHAR_LIMIT)}`)
+        .join('\n\n');
+    } catch {
+      history = '';
+    }
+
+    const sessionTitle = clip(text.replace(/\s+/g, ' ').trim(), 72) || clip(card.title, 72) || 'Feed agent';
+    const agentPrompt = buildAgentLaunchPrompt({ instruction: text, card, history });
+    let started;
+    try {
+      started = await startCardSession({ cardId, title: sessionTitle, context: agentPrompt, selection });
+    } catch (error) {
+      throw new FeedError(502, asNonEmptyString(error?.message) ?? 'could not start an agent session', 'comment-failed');
+    }
+    announceCardSession(started);
+    appendCommentRows(cardId, [{
+      id: commentId,
+      role: 'user',
+      text: clip(text, COMMENT_TEXT_LIMIT),
+      at,
+      outcome: 'asked',
+      targetSessionId: started.sessionId,
+      messageId: started.messageId,
+    }]);
+    return {
+      ok: true,
+      action: 'ask',
+      sessionId: started.sessionId,
+      messageId: started.messageId,
+      title: started.title,
+    };
   };
 
   /**

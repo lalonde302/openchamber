@@ -887,7 +887,7 @@ test('an idea card is commentable in its own right', async () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     const posted = recorded.find((entry) => entry.path === '/api/feed/cards/idea-abc/comments' && entry.method === 'POST');
-    expect(posted?.body).toEqual({ text: 'Because the feed needs it' });
+    expect(posted?.body).toEqual({ text: 'Because the feed needs it', mode: 'chat' });
     expect(document.body.textContent).toContain('Because the feed needs it');
     await act(async () => root.unmount());
   } finally {
@@ -1214,6 +1214,102 @@ test('a recording plays inline muted, and its sound control unmutes it', async (
       mediaPrototype.play = originalPlay;
       mediaPrototype.pause = originalPause;
     }
+    await restore();
+  }
+});
+
+test('the center chat button opens contextual card chat and can spin up an agent', async () => {
+  const { restore } = installDom();
+  const recorded: Array<RecordedRequest & { body?: unknown }> = [];
+  const log: Array<{ id: string; role: string; text: string; at: number; askedIn?: { sessionId: string; title: string } | null }> = [];
+  const previewCard = CARD({
+    id: 'preview-tpg',
+    sessionId: '',
+    sessionTitle: '',
+    title: 'TPG preview: preview-tpg',
+    directoryLabel: 'lalonde302/abuncha-games-website',
+    canPost: false,
+    canShowMedia: false,
+    preview: {
+      url: 'https://abuncha-games--preview-tpg.web.app/tpg/',
+      provider: 'firebase-hosting',
+      branch: 'preview-tpg',
+      commitSha: 'abc123def456',
+    },
+  });
+
+  const fetcher: FeedFetcher = async (path, init) => {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    recorded.push({ path, method, body });
+    if (path === '/api/feed/cards') {
+      return new Response(JSON.stringify({ cards: [previewCard] }), { headers: JSON_HEADERS });
+    }
+    if (path === '/api/feed/cards/preview-tpg/comments' && method === 'GET') {
+      return new Response(JSON.stringify({ running: false, messages: [...log] }), { headers: JSON_HEADERS });
+    }
+    if (path === '/api/feed/cards/preview-tpg/comments' && method === 'POST') {
+      const typed = body as { text: string; mode?: string };
+      if (typed.mode === 'agent') {
+        log.push({
+          id: `cmt-${log.length + 1}`,
+          role: 'user',
+          text: typed.text,
+          at: 20,
+          askedIn: { sessionId: 'ses_new_agent', title: typed.text },
+        });
+        return new Response(JSON.stringify({ ok: true, action: 'ask', sessionId: 'ses_new_agent', title: typed.text }), { headers: JSON_HEADERS });
+      }
+      log.push({ id: `cmt-${log.length + 1}`, role: 'user', text: typed.text, at: 10 });
+      log.push({ id: `cmt-${log.length + 2}`, role: 'assistant', text: 'Branch preview-tpg is live.', at: 11 });
+      return new Response(JSON.stringify({ action: 'answer' }), { headers: JSON_HEADERS });
+    }
+    return new Response(JSON.stringify({ error: 'unexpected request' }), { status: 500, headers: JSON_HEADERS });
+  };
+
+  try {
+    const { container, root } = await mountFeed(fetcher);
+    const openChat = container.querySelector<HTMLButtonElement>('button[aria-label="Chat about this card"]');
+    if (!openChat) throw new Error('the chat button is missing');
+    await act(async () => openChat.click());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(document.body.textContent).toContain('TPG preview: preview-tpg');
+    expect(document.body.textContent).toContain('preview-tpg · abc123d');
+
+    const field = document.querySelector('textarea');
+    if (!(field instanceof HTMLTextAreaElement)) throw new Error('the chat input is missing');
+    const setValue = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set;
+    await act(async () => {
+      setValue?.call(field, 'What branch is this?');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const send = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Send');
+    if (!send) throw new Error('the send control is missing');
+    await act(async () => send.click());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(recorded.some((entry) => entry.path === '/api/feed/cards/preview-tpg/comments'
+      && entry.method === 'POST'
+      && (entry.body as { mode?: string })?.mode === 'chat')).toBe(true);
+    expect(document.body.textContent).toContain('Branch preview-tpg is live.');
+
+    await act(async () => {
+      setValue?.call(field, 'Fix the joystick deadzone');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const runAgent = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Run agent');
+    if (!runAgent) throw new Error('the run agent control is missing');
+    await act(async () => runAgent.click());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(recorded.some((entry) => entry.path === '/api/feed/cards/preview-tpg/comments'
+      && entry.method === 'POST'
+      && (entry.body as { mode?: string })?.mode === 'agent')).toBe(true);
+    expect(document.body.textContent).toContain('Asked in Fix the joystick deadzone');
+
+    await act(async () => root.unmount());
+  } finally {
     await restore();
   }
 });

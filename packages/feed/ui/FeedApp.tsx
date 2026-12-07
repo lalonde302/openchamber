@@ -425,7 +425,7 @@ function FeedTicker({ text, actionsOpen, disabled, onOpenActions }: {
  */
 function FeedCardActionsSheet({
   open, card, posts, downvoted, showSound, muted, fetcher, onClose, onLike, onDownvote,
-  onOpenComments, onNewPost, onRetryPosts, onToggleSound, onOpenActivity, onRefresh, onOpenSession,
+  onOpenComments, onNewPost, onRetryPosts, onToggleSound, onOpenActivity, onRefresh, onCreateCard, onOpenSession,
 }: {
   open: boolean;
   card: FeedCard | null;
@@ -443,6 +443,7 @@ function FeedCardActionsSheet({
   onToggleSound: () => void;
   onOpenActivity: () => void;
   onRefresh: () => void;
+  onCreateCard: () => void;
   onOpenSession: () => void;
 }) {
   const { t } = useI18n();
@@ -511,6 +512,10 @@ function FeedCardActionsSheet({
             <button type="button" onClick={onRefresh} aria-label={t('feed.refresh')} className={action}>
               <Icon name="refresh" className="size-5" />
               <span className="truncate">{t('feed.refresh')}</span>
+            </button>
+            <button type="button" onClick={onCreateCard} aria-label={t('feed.create.open')} className={action}>
+              <Icon name="add" className="size-5" />
+              <span className="truncate">{t('feed.actions.newCard')}</span>
             </button>
           </div>
           <div className="flex min-w-0 flex-col gap-3 break-words">
@@ -1039,9 +1044,12 @@ export function FeedApp({
         ) : null}
 
         {!listLoading && !listFailed && cardCount === 0 ? (
-          <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-2 px-6 text-center">
+          <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-base font-medium text-foreground">{t('feed.empty.title')}</p>
             <p className="text-sm text-muted-foreground">{t('feed.empty.body')}</p>
+            <Button variant="secondary" size="sm" aria-label={t('feed.create.open')} onClick={() => setCreateOpen(true)}>
+              {t('feed.actions.newCard')}
+            </Button>
           </div>
         ) : null}
 
@@ -1110,10 +1118,11 @@ export function FeedApp({
               <Button
                 variant="default"
                 size="icon"
-                aria-label={t('feed.create.open')}
-                aria-pressed={createOpen}
+                aria-label={t('feed.chat.open')}
+                aria-pressed={commentsCard !== null && commentsCard.id === activeCard?.id}
+                disabled={!activeCard}
                 className="size-14 rounded-full"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => { if (activeCard) setCommentsCard(activeCard); }}
               >
                 <Icon name="chat-3" className="size-7" />
               </Button>
@@ -1150,6 +1159,7 @@ export function FeedApp({
           onToggleSound={() => setMuted((current) => !current)}
           onOpenActivity={() => { setActionsOpen(false); setActivityOpen(true); }}
           onRefresh={() => { setActionsOpen(false); void loadCards(); }}
+          onCreateCard={() => { setActionsOpen(false); setCreateOpen(true); }}
           onOpenSession={() => { if (activeCard) openCard(activeCard); }}
         />
 
@@ -1163,6 +1173,7 @@ export function FeedApp({
         <FeedCommentsSheet
           open={commentsCard !== null}
           cardId={commentsCard?.id ?? ''}
+          card={commentsCard}
           fetcher={fetcher}
           onCards={receiveCards}
           onClose={() => setCommentsCard(null)}

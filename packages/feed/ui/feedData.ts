@@ -360,6 +360,7 @@ export type FeedComment = {
 type FeedCommentBody = {
   text: string;
   threadSessionId?: string;
+  mode?: 'chat' | 'agent';
 };
 
 /**

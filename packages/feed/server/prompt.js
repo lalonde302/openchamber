@@ -116,6 +116,13 @@ export const buildAnswerPrompt = ({ comment, reading, card, threads }) => {
   if (card.sessionId) lines.push(`  session: openchamber://session/${card.sessionId}`);
   if (card.update) lines.push(`  update: ${clip(card.update, UPDATE_TEXT_CHAR_LIMIT)}`);
   if (card.body) lines.push(`  body: ${card.body}`);
+  if (card.preview?.url) {
+    lines.push(`  previewUrl: ${card.preview.url}`);
+    if (card.preview.provider) lines.push(`  previewProvider: ${card.preview.provider}`);
+    if (card.preview.branch) lines.push(`  previewBranch: ${card.preview.branch}`);
+    if (card.preview.prNumber) lines.push(`  previewPR: #${card.preview.prNumber}`);
+    if (card.preview.commitSha) lines.push(`  previewCommit: ${card.preview.commitSha.slice(0, 12)}`);
+  }
   for (const issue of card.issues ?? []) {
     lines.push(`  issue ${issue.identifier || issue.id || '(no key)'} | ${issue.title || ''}`.trimEnd());
   }
@@ -142,6 +149,28 @@ export const buildAnswerPrompt = ({ comment, reading, card, threads }) => {
     lines.push('');
   }
   lines.push('Write the reply now.');
+  return lines.join('\n');
+};
+
+/** Context attached when the user spins up a new OpenChamber agent from a card chat. */
+export const buildAgentLaunchPrompt = ({ instruction, card, history = '' }) => {
+  const lines = [String(instruction ?? '').trim(), '', '---', 'Context from the feed card:'];
+  lines.push(`- Title: ${card.title || '(untitled card)'}`);
+  if (card.projectLabel) lines.push(`- Project / Repo: ${card.projectLabel}`);
+  if (card.body) lines.push(`- Summary: ${card.body}`);
+  if (card.update) lines.push(`- Latest update: ${clip(card.update, UPDATE_TEXT_CHAR_LIMIT)}`);
+  if (card.preview?.url) {
+    lines.push(`- Preview URL: ${card.preview.url}`);
+    if (card.preview.provider) lines.push(`- Preview provider: ${card.preview.provider}`);
+    if (card.preview.branch) lines.push(`- Preview branch: ${card.preview.branch}`);
+    if (card.preview.prNumber) lines.push(`- Preview PR: #${card.preview.prNumber}`);
+    if (card.preview.commitSha) lines.push(`- Preview commit: ${card.preview.commitSha}`);
+  }
+  if (card.sessionId) lines.push(`- Source session: ${card.sessionId}`);
+  for (const issue of card.issues ?? []) {
+    lines.push(`- Issue ${issue.identifier || issue.id || ''}: ${issue.title || ''}`.trimEnd());
+  }
+  if (history) lines.push('', 'Recent chat on this card:', history);
   return lines.join('\n');
 };
 

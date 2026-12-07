@@ -1565,3 +1565,130 @@ describe('createCard', () => {
   });
 
 });
+
+describe('card chat and agent spin-up', () => {
+  it('answers preview card chat with small model using preview context and stays in the card thread', async () => {
+    const answerStore = memoryAnswerStore();
+    const { runtime, state } = harness({
+      answerStore,
+      generated: { text: JSON.stringify({ text: 'That preview runs branch preview-tpg at commit abc123.' }) },
+    });
+    const upserted = await runtime.upsertPreviewCard({
+      url: 'https://abuncha-games--preview-tpg.web.app/tpg/',
+      repo: 'lalonde302/abuncha-games-website',
+      branch: 'preview-tpg',
+      commitSha: 'abc123def456',
+      title: 'TPG preview: preview-tpg',
+    });
+
+    const result = await runtime.postComment(upserted.cardId, {
+      text: 'Which branch is deployed here?',
+      mode: 'chat',
+    });
+
+    expect(result).toEqual({ action: 'answer' });
+    expect(state.sessionCreates).toEqual([]);
+    expect(state.prompts).toEqual([]);
+    expect(await answerStore.read()).toEqual([]);
+    expect(state.generateCalls).toHaveLength(1);
+    expect(state.generateCalls[0].prompt).toContain('https://abuncha-games--preview-tpg.web.app/tpg/');
+    expect(state.generateCalls[0].prompt).toContain('previewBranch: preview-tpg');
+    expect(state.generateCalls[0].prompt).toContain('previewCommit: abc123def456');
+
+    const log = await runtime.getComments(upserted.cardId);
+    expect(log.running).toBe(false);
+    expect(log.messages.map((message) => ({ role: message.role, text: message.text }))).toEqual([
+      { role: 'user', text: 'Which branch is deployed here?' },
+      { role: 'assistant', text: 'That preview runs branch preview-tpg at commit abc123.' },
+    ]);
+  });
+
+  it('keeps chat mode on work cards inside the card thread instead of prompting the session', async () => {
+    const answerStore = memoryAnswerStore();
+    const { runtime, state } = harness({
+      sessions: [session()],
+      answerStore,
+      generated: { text: JSON.stringify({ text: 'It updates the feed layout.' }) },
+    });
+    await runtime.getCards();
+
+    const result = await runtime.postComment('ses_one', {
+      text: 'Change this later maybe?',
+      mode: 'chat',
+    });
+
+    expect(result).toEqual({ action: 'answer' });
+    expect(state.prompts).toEqual([]);
+    expect(await answerStore.read()).toEqual([]);
+    expect(state.store.readComments('ses_one').map((row) => row.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('spins up a new OpenChamber agent session from a preview card with card and chat context', async () => {
+    const { runtime, state } = harness({
+      projects: [
+        { id: 'proj_tpg', path: '/work/TPG', label: 'TPG' },
+        { id: 'proj_web', path: '/work/abuncha-games-website', label: 'abuncha-games-website' },
+      ],
+      catalogs: {
+        models: [{ providerID: 'opencode', id: 'big-pickle', name: 'Big Pickle' }],
+        agents: [{ id: 'build', name: 'Build' }],
+      },
+      generated: (input) => {
+        const system = String(input.system);
+        if (system.includes('choose which configured project')) return { text: JSON.stringify({ projectId: 'proj_tpg' }) };
+        if (system.includes('choose the model and agent')) {
+          return { text: JSON.stringify({ modelProviderID: 'opencode', modelID: 'big-pickle', agent: 'build' }) };
+        }
+        return { text: JSON.stringify({ text: 'The joystick controls live in TPG.' }) };
+      },
+    });
+    const upserted = await runtime.upsertPreviewCard({
+      url: 'https://abuncha-games--preview-tpg.web.app/tpg/',
+      repo: 'lalonde302/abuncha-games-website',
+      branch: 'preview-tpg',
+      commitSha: 'abc123def456',
+      title: 'TPG preview: preview-tpg',
+    });
+
+    await runtime.postComment(upserted.cardId, { text: 'Where is the joystick?', mode: 'chat' });
+
+    const launched = await runtime.postComment(upserted.cardId, {
+      text: 'Fix the joystick deadzone on mobile',
+      mode: 'agent',
+    });
+
+    expect(launched).toMatchObject({
+      ok: true,
+      action: 'ask',
+      sessionId: 'ses_card',
+      messageId: 'msg_sent',
+    });
+    expect(state.sessionCreates).toEqual([
+      expect.objectContaining({
+        title: 'Fix the joystick deadzone on mobile',
+        location: { directory: '/work/TPG' },
+        model: { providerID: 'opencode', id: 'big-pickle' },
+        agent: 'build',
+      }),
+    ]);
+    expect(state.prompts[0].sessionID).toBe('ses_card');
+    expect(state.prompts[0].text).toContain('Fix the joystick deadzone on mobile');
+    expect(state.prompts[0].text).toContain('https://abuncha-games--preview-tpg.web.app/tpg/');
+    expect(state.prompts[0].text).toContain('Where is the joystick?');
+    expect(state.sessionCreatedEvents).toEqual([
+      expect.objectContaining({ sessionID: 'ses_card', directory: '/work/TPG', projectID: 'proj_tpg' }),
+    ]);
+
+    state.sessionsRef.current.push(session({
+      id: 'ses_card',
+      title: 'Fix the joystick deadzone on mobile',
+      location: { directory: '/work/TPG' },
+    }));
+    const log = await runtime.getComments(upserted.cardId);
+    expect(log.messages.find((message) => message.text === 'Fix the joystick deadzone on mobile')).toMatchObject({
+      role: 'user',
+      text: 'Fix the joystick deadzone on mobile',
+      askedIn: { sessionId: 'ses_card', title: 'Fix the joystick deadzone on mobile' },
+    });
+  });
+});

@@ -12,6 +12,7 @@ import {
   postFeedComment,
   readFeedComments,
   recordFeedEngagement,
+  type FeedCard,
   type FeedCardPage,
   type FeedComment,
   type FeedFetcher,
@@ -85,10 +86,11 @@ function CommentRow({ comment, timeFormat, onOpenTrace }: {
 export const FeedCommentsSheet: React.FC<{
   open: boolean;
   cardId: string;
+  card?: FeedCard | null;
   onCards?: (page: FeedCardPage | undefined) => void;
   onClose: () => void;
   fetcher?: FeedFetcher;
-}> = ({ open, cardId, onCards, onClose, fetcher = runtimeFetch }) => {
+}> = ({ open, cardId, card = null, onCards, onClose, fetcher = runtimeFetch }) => {
   const { t, locale } = useI18n();
   const [live, setLive] = React.useState<Record<string, LiveState>>({});
   const [traceCommentId, setTraceCommentId] = React.useState<string | null>(null);
@@ -167,7 +169,7 @@ export const FeedCommentsSheet: React.FC<{
     if (!open) setTraceCommentId(null);
   }, [open]);
 
-  const send = React.useCallback(async (key: string, text: string) => {
+  const send = React.useCallback(async (key: string, text: string, mode: 'chat' | 'agent' = 'chat') => {
     const optimistic: FeedComment = { id: `local-${Date.now()}`, role: 'user', text, at: Date.now() };
     setLive((prev) => ({
       ...prev,
@@ -179,7 +181,7 @@ export const FeedCommentsSheet: React.FC<{
       },
     }));
     try {
-      const result = await postFeedComment(fetcher, cardId, { text });
+      const result = await postFeedComment(fetcher, cardId, { text, mode });
       void recordFeedEngagement(fetcher, [{ sessionId: cardId, kind: 'comment' }]);
       if (result.action === 'answer') {
         // The feed wrote the reply itself; there is no session turn to poll.
@@ -205,28 +207,47 @@ export const FeedCommentsSheet: React.FC<{
   }, [cardId, fetcher, onCards, poll, startPoll]);
 
   const cardLive = live[CARD_TARGET];
+  const cardTitle = card?.title || card?.goal?.objectiveExcerpt || card?.sessionTitle || t('feed.chat.title');
+  const previewUrl = card && typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
+    ? card.preview.url
+    : null;
 
   return (
     <>
       <MobileOverlayPanel
         open={open}
+        title={cardTitle}
         onClose={onClose}
         contentMaxHeightClassName="max-h-[min(80vh,720px)]"
         footer={(
           <CommentComposer
-            label={t('feed.comments.onCard')}
+            label={card?.directoryLabel || t('feed.comments.onCard')}
             running={cardLive?.running ?? false}
             failed={cardLive?.failed ?? false}
-            onSend={(text) => send(CARD_TARGET, text)}
+            onSend={(text) => send(CARD_TARGET, text, 'chat')}
+            onRunAgent={(text) => send(CARD_TARGET, text, 'agent')}
           />
         )}
       >
+        {previewUrl ? (
+          <div className="flex items-center justify-between gap-2 border-b border-border/40 px-2 py-2 text-xs text-muted-foreground">
+            <span className="min-w-0 truncate">
+              {[card?.preview?.branch, card?.preview?.commitSha?.slice(0, 7)].filter(Boolean).join(' · ') || previewUrl}
+            </span>
+            <a href={previewUrl} target="_blank" rel="noreferrer noopener" className="shrink-0 font-medium text-foreground hover:underline">
+              {t('feed.actions.preview')}
+            </a>
+          </div>
+        ) : null}
+
         {cardLive?.messages.length ? (
           <section className="flex flex-col gap-3 px-2 py-3">
             {cardLive.messages.map((comment) => (
               <CommentRow key={comment.id} comment={comment} timeFormat={timeFormat} onOpenTrace={setTraceCommentId} />
             ))}
           </section>
+        ) : !cardLive?.logFailed ? (
+          <p className="px-2 py-3 text-sm text-muted-foreground">{t('feed.chat.emptyHint')}</p>
         ) : null}
 
         {!cardLive?.messages.length && cardLive?.logFailed ? (
