@@ -60,6 +60,8 @@ export const feedI18n = {
     'feed.chat.placeholder': 'Ask about this card, or describe work for an agent…',
     'feed.chat.runAgent': 'Run agent',
     'feed.chat.emptyHint': 'Chat with the small model using this card’s context, or tap Run agent to spin up an OpenChamber session.',
+    'feed.sheet.details': 'Details',
+    'feed.sheet.thread': 'Thread',
     'feed.create.open': 'Create a card',
     'feed.nav.previous': 'Previous card',
     'feed.nav.next': 'Next card',

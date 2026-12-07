@@ -196,10 +196,6 @@ test('a card opens its comments, and its sessions live on a separate affordance'
 
     await openCardActions(container);
     expect(document.body.querySelector('#mobile-overlay-root a[href="index.html?session=ses_goal"]')).not.toBeNull();
-    const openComments = sheetButton('Comments (1)');
-    await act(async () => openComments.click());
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-
     expect(document.body.textContent).toContain('Why is the feed empty?');
     expect(document.body.textContent).toContain('It lists your active goals.');
     expect(document.body.textContent).toContain('Asked in Ship the feed');
@@ -415,9 +411,9 @@ test('thumbs-down records one skip and leaves the card visible', async () => {
     const { container, root } = await mountFeed(fetcher);
     await openCardActions(container);
     const downvote = sheetButton('Show me less like this');
-    const comments = sheetButton('Comments (0)');
+    const activity = sheetButton('Feed activity');
     const cardActions = Array.from(document.body.querySelectorAll('button'));
-    expect(cardActions.indexOf(downvote)).toBeLessThan(cardActions.indexOf(comments));
+    expect(cardActions.indexOf(downvote)).toBeLessThan(cardActions.indexOf(activity));
     expect(downvote.getAttribute('aria-pressed')).toBe('false');
 
     await act(async () => downvote.click());
@@ -862,11 +858,8 @@ test('an idea card is commentable in its own right', async () => {
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 900 });
     scroller.scrollTop = 900;
     await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
-    await openCardActions(container);
     recorded.length = 0;
-    const openComments = sheetButton('Comments (0)');
-    await act(async () => openComments.click());
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await openCardActions(container);
 
     expect(recorded.map((entry) => entry.path)).toContain('/api/feed/cards/idea-abc/comments');
     expect(recorded.some((entry) => entry.path.endsWith('/threads'))).toBe(false);
@@ -1227,6 +1220,7 @@ test('the center chat button opens contextual card chat and can spin up an agent
     sessionId: '',
     sessionTitle: '',
     title: 'TPG preview: preview-tpg',
+    body: 'Playable preview build for testing the joystick controls.',
     directoryLabel: 'lalonde302/abuncha-games-website',
     canPost: false,
     canShowMedia: false,
@@ -1244,6 +1238,9 @@ test('the center chat button opens contextual card chat and can spin up an agent
     recorded.push({ path, method, body });
     if (path === '/api/feed/cards') {
       return new Response(JSON.stringify({ cards: [previewCard] }), { headers: JSON_HEADERS });
+    }
+    if (path === '/api/feed/cards/preview-tpg/like' && method === 'POST') {
+      return new Response(JSON.stringify({ liked: true }), { headers: JSON_HEADERS });
     }
     if (path === '/api/feed/cards/preview-tpg/comments' && method === 'GET') {
       return new Response(JSON.stringify({ running: false, messages: [...log] }), { headers: JSON_HEADERS });
@@ -1276,6 +1273,25 @@ test('the center chat button opens contextual card chat and can spin up an agent
 
     expect(document.body.textContent).toContain('TPG preview: preview-tpg');
     expect(document.body.textContent).toContain('preview-tpg · abc123d');
+    expect(document.body.textContent).toContain('Playable preview build for testing the joystick controls.');
+    expect(document.body.querySelector('#mobile-overlay-root a[href="https://abuncha-games--preview-tpg.web.app/tpg/"]')).not.toBeNull();
+
+    const like = sheetButton('Like this card');
+    expect(like.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => like.click());
+    expect(like.getAttribute('aria-pressed')).toBe('true');
+
+    const detailsToggle = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent === 'Details');
+    if (!detailsToggle) throw new Error('the details toggle is missing');
+    expect(detailsToggle.getAttribute('aria-expanded')).toBe('true');
+    const sheet = document.body.querySelector('#mobile-overlay-root');
+    expect(sheet?.textContent).toContain('Playable preview build for testing the joystick controls.');
+    await act(async () => detailsToggle.click());
+    expect(detailsToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(sheet?.textContent).not.toContain('Playable preview build for testing the joystick controls.');
+    await act(async () => detailsToggle.click());
+    expect(detailsToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(sheet?.textContent).toContain('Playable preview build for testing the joystick controls.');
 
     const field = document.querySelector('textarea');
     if (!(field instanceof HTMLTextAreaElement)) throw new Error('the chat input is missing');

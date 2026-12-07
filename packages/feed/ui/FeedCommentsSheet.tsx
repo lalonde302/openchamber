@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { Icon } from '@openchamber/ui/components/icon/Icon';
 import { Button } from '@openchamber/ui/components/ui/button';
 import { MobileOverlayPanel } from '@openchamber/ui/components/ui/MobileOverlayPanel';
 import { useI18n } from '@openchamber/ui/lib/i18n';
@@ -73,28 +74,57 @@ function CommentRow({ comment, timeFormat, onOpenTrace }: {
 }
 
 /**
- * The comments of a card, and only those. It is a sheet rather than a block
- * inside the card because the card is a single scroll stop: anything long
- * enough to read belongs on its own surface, over the card, where it can scroll
- * without fighting the snap scroller.
- *
- * The comment thread has a life of its own: a sent comment may be answered by
- * the feed, or run in the session behind the card. The run is provenance on the
- * comment, not a conversation mirrored in here; what comes of it reaches the
- * card through its own lifecycle.
+ * The card's fold-out workspace: header context, quick actions, full card
+ * details, and the card's comment/chat thread with a pinned composer (small
+ * model reply or OpenChamber agent spin-up). Everything lives over the card so
+ * interactive media/games keep their own touch surface.
  */
 export const FeedCommentsSheet: React.FC<{
   open: boolean;
   cardId: string;
   card?: FeedCard | null;
+  downvoted?: boolean;
+  showSound?: boolean;
+  muted?: boolean;
+  details?: React.ReactNode;
+  onLike?: () => void;
+  onDownvote?: () => void;
+  onNewPost?: () => void;
+  onToggleSound?: () => void;
+  onOpenActivity?: () => void;
+  onRefresh?: () => void;
+  onCreateCard?: () => void;
+  onOpenSession?: () => void;
   onCards?: (page: FeedCardPage | undefined) => void;
   onClose: () => void;
   fetcher?: FeedFetcher;
-}> = ({ open, cardId, card = null, onCards, onClose, fetcher = runtimeFetch }) => {
+}> = ({
+  open,
+  cardId,
+  card = null,
+  downvoted = false,
+  showSound = false,
+  muted = true,
+  details = null,
+  onLike,
+  onDownvote,
+  onNewPost,
+  onToggleSound,
+  onOpenActivity,
+  onRefresh,
+  onCreateCard,
+  onOpenSession,
+  onCards,
+  onClose,
+  fetcher = runtimeFetch,
+}) => {
   const { t, locale } = useI18n();
   const [live, setLive] = React.useState<Record<string, LiveState>>({});
   const [traceCommentId, setTraceCommentId] = React.useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = React.useState(true);
   const timers = React.useRef(new Map<string, number>());
+
+  const targetKey = cardId || CARD_TARGET;
 
   const timeFormat = React.useMemo(
     () => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
@@ -110,6 +140,7 @@ export const FeedCommentsSheet: React.FC<{
   }, []);
 
   const poll = React.useCallback(async (key: string) => {
+    if (!cardId) return null;
     try {
       const result = await readFeedComments(fetcher, cardId);
       setLive((prev) => ({
@@ -152,13 +183,13 @@ export const FeedCommentsSheet: React.FC<{
   React.useEffect(() => {
     if (!open || !cardId) return;
     let cancelled = false;
-    void poll(CARD_TARGET).then((result) => {
-      if (!cancelled && result?.running) startPoll(CARD_TARGET);
+    void poll(targetKey).then((result) => {
+      if (!cancelled && result?.running) startPoll(targetKey);
     });
     return () => {
       cancelled = true;
     };
-  }, [open, cardId, poll, startPoll]);
+  }, [open, cardId, targetKey, poll, startPoll]);
 
   React.useEffect(() => () => {
     for (const timer of timers.current.values()) window.clearInterval(timer);
@@ -206,11 +237,21 @@ export const FeedCommentsSheet: React.FC<{
     }
   }, [cardId, fetcher, onCards, poll, startPoll]);
 
-  const cardLive = live[CARD_TARGET];
+  const cardLive = live[targetKey];
   const cardTitle = card?.title || card?.goal?.objectiveExcerpt || card?.sessionTitle || t('feed.chat.title');
   const previewUrl = card && typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
     ? card.preview.url
     : null;
+  const sessionHref = card?.sessionId ? feedSessionHref(card.sessionId) : null;
+  const previewMeta = [card?.preview?.branch, card?.preview?.commitSha?.slice(0, 7)].filter(Boolean).join(' · ');
+  const metaLine = [
+    card?.directoryLabel,
+    previewMeta,
+    card?.issue?.identifier || card?.issue?.title,
+  ].filter(Boolean).join(' · ');
+  const messageCount = cardLive?.messages.length ?? card?.commentCount ?? 0;
+  const actionTile = 'flex min-w-0 flex-col items-center gap-1 rounded-xl border border-border/60 bg-muted/50 px-1 py-2 text-xs font-medium text-foreground no-underline hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground';
+  const hasActions = Boolean(onLike || onDownvote || onNewPost || onToggleSound || onOpenActivity || onRefresh || onCreateCard || previewUrl || sessionHref);
 
   return (
     <>
@@ -218,44 +259,147 @@ export const FeedCommentsSheet: React.FC<{
         open={open}
         title={cardTitle}
         onClose={onClose}
-        contentMaxHeightClassName="max-h-[min(80vh,720px)]"
+        contentMaxHeightClassName="max-h-[min(85vh,760px)]"
+        renderHeader={(closeButton) => (
+          <div className="flex items-start justify-between gap-2 border-b border-border/40 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate typography-ui-label font-semibold text-foreground" dir="auto">{cardTitle}</h2>
+              {metaLine ? (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground" dir="auto">{metaLine}</p>
+              ) : null}
+            </div>
+            {closeButton}
+          </div>
+        )}
         footer={(
           <CommentComposer
             label={card?.directoryLabel || t('feed.comments.onCard')}
             running={cardLive?.running ?? false}
             failed={cardLive?.failed ?? false}
-            onSend={(text) => send(CARD_TARGET, text, 'chat')}
-            onRunAgent={(text) => send(CARD_TARGET, text, 'agent')}
+            onSend={(text) => send(targetKey, text, 'chat')}
+            onRunAgent={(text) => send(targetKey, text, 'agent')}
           />
         )}
       >
-        {previewUrl ? (
-          <div className="flex items-center justify-between gap-2 border-b border-border/40 px-2 py-2 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate">
-              {[card?.preview?.branch, card?.preview?.commitSha?.slice(0, 7)].filter(Boolean).join(' · ') || previewUrl}
-            </span>
-            <a href={previewUrl} target="_blank" rel="noreferrer noopener" className="shrink-0 font-medium text-foreground hover:underline">
-              {t('feed.actions.preview')}
-            </a>
-          </div>
-        ) : null}
+        <div className="flex flex-col gap-3 px-2 py-2">
+          {hasActions ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              {card?.formId && sessionHref ? (
+                <a href={sessionHref} onClick={onOpenSession} aria-label={t('feed.question.answer')} className={actionTile}>
+                  <Icon name="question" className="size-4" />
+                  <span className="truncate">{t('feed.question.answer')}</span>
+                </a>
+              ) : null}
+              {onLike ? (
+                <button type="button" onClick={onLike} aria-label={t('feed.card.feedback.like')} aria-pressed={card?.liked === true} className={actionTile}>
+                  <Icon name="heart" className="size-4" />
+                  <span className="truncate">{t('feed.actions.like')}</span>
+                </button>
+              ) : null}
+              {onDownvote ? (
+                <button type="button" onClick={onDownvote} aria-label={t('feed.card.feedback.downvote')} aria-pressed={downvoted} className={actionTile}>
+                  <Icon name="thumb-down" className="size-4" />
+                  <span className="truncate">{t('feed.actions.less')}</span>
+                </button>
+              ) : null}
+              {card?.canPost && onNewPost ? (
+                <button type="button" onClick={onNewPost} aria-label={t('feed.update.refresh')} className={actionTile}>
+                  <Icon name="refresh" className="size-4" />
+                  <span className="truncate">{t('feed.actions.newPost')}</span>
+                </button>
+              ) : null}
+              {showSound && onToggleSound ? (
+                <button
+                  type="button"
+                  onClick={onToggleSound}
+                  aria-label={t(muted ? 'feed.media.mute' : 'feed.media.unmute')}
+                  aria-pressed={!muted}
+                  className={actionTile}
+                >
+                  <Icon name={muted ? 'volume-mute' : 'volume-up'} className="size-4" />
+                  <span className="truncate">{t('feed.actions.sound')}</span>
+                </button>
+              ) : null}
+              {previewUrl ? (
+                <a href={previewUrl} target="_blank" rel="noreferrer noopener" onClick={onOpenSession} className={actionTile}>
+                  <Icon name="external-link" className="size-4" />
+                  <span className="truncate">{t('feed.actions.preview')}</span>
+                </a>
+              ) : null}
+              {sessionHref ? (
+                <a href={sessionHref} onClick={onOpenSession} className={actionTile}>
+                  <Icon name="chat-1" className="size-4" />
+                  <span className="truncate">{t('feed.actions.session')}</span>
+                </a>
+              ) : null}
+              {onOpenActivity ? (
+                <button type="button" onClick={onOpenActivity} aria-label={t('feed.activity.open')} className={actionTile}>
+                  <Icon name="pulse" className="size-4" />
+                  <span className="truncate">{t('feed.actions.activity')}</span>
+                </button>
+              ) : null}
+              {onRefresh ? (
+                <button type="button" onClick={onRefresh} aria-label={t('feed.refresh')} className={actionTile}>
+                  <Icon name="refresh" className="size-4" />
+                  <span className="truncate">{t('feed.refresh')}</span>
+                </button>
+              ) : null}
+              {onCreateCard ? (
+                <button type="button" onClick={onCreateCard} aria-label={t('feed.create.open')} className={actionTile}>
+                  <Icon name="add" className="size-4" />
+                  <span className="truncate">{t('feed.actions.newCard')}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
-        {cardLive?.messages.length ? (
-          <section className="flex flex-col gap-3 px-2 py-3">
-            {cardLive.messages.map((comment) => (
-              <CommentRow key={comment.id} comment={comment} timeFormat={timeFormat} onOpenTrace={setTraceCommentId} />
-            ))}
+          {details ? (
+            <section className="rounded-xl border border-border/50 bg-muted/30">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((current) => !current)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>{t('feed.sheet.details')}</span>
+                <Icon name={detailsOpen ? 'arrow-up-s' : 'arrow-down-s'} className="size-4 shrink-0" />
+              </button>
+              {detailsOpen ? (
+                <div className="flex min-w-0 flex-col gap-3 border-t border-border/40 px-3 py-2.5 break-words">
+                  {details}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('feed.comments.open', { count: messageCount })}
+              </span>
+              {cardLive?.running ? (
+                <span className="text-xs text-muted-foreground">{t('feed.comments.working')}</span>
+              ) : null}
+            </div>
+
+            {cardLive?.messages.length ? (
+              <div className="flex flex-col gap-3">
+                {cardLive.messages.map((comment) => (
+                  <CommentRow key={comment.id} comment={comment} timeFormat={timeFormat} onOpenTrace={setTraceCommentId} />
+                ))}
+              </div>
+            ) : !cardLive?.logFailed ? (
+              <p className="text-sm text-muted-foreground">{t('feed.chat.emptyHint')}</p>
+            ) : null}
+
+            {!cardLive?.messages.length && cardLive?.logFailed ? (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-sm text-muted-foreground">{t('feed.comments.logFailed')}</p>
+                <Button variant="secondary" size="xs" onClick={() => { void poll(targetKey); }}>{t('feed.retry')}</Button>
+              </div>
+            ) : null}
           </section>
-        ) : !cardLive?.logFailed ? (
-          <p className="px-2 py-3 text-sm text-muted-foreground">{t('feed.chat.emptyHint')}</p>
-        ) : null}
-
-        {!cardLive?.messages.length && cardLive?.logFailed ? (
-          <div className="flex flex-col items-start gap-2 px-2 py-3">
-            <p className="text-sm text-muted-foreground">{t('feed.comments.logFailed')}</p>
-            <Button variant="secondary" size="xs" onClick={() => { void poll(CARD_TARGET); }}>{t('feed.retry')}</Button>
-          </div>
-        ) : null}
+        </div>
       </MobileOverlayPanel>
 
       <FeedActivitySheet

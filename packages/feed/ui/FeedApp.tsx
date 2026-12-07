@@ -2,7 +2,6 @@ import React from 'react';
 
 import { Icon } from '@openchamber/ui/components/icon/Icon';
 import { Button } from '@openchamber/ui/components/ui/button';
-import { MobileOverlayPanel } from '@openchamber/ui/components/ui/MobileOverlayPanel';
 import { useI18n } from '@openchamber/ui/lib/i18n';
 import type { I18nKey } from '@openchamber/ui/lib/i18n';
 import { runtimeFetch } from '@openchamber/ui/lib/runtime-fetch';
@@ -335,7 +334,7 @@ const TICKER_SPEED_PX_PER_SECOND = 40;
  * One line of card text just above the footer. Text that fits stays still;
  * text that runs long scrolls as a seamless loop, paused while pointed at and
  * left still for readers who ask for reduced motion. Tapping it opens the
- * card's actions sheet, where the full text is readable.
+ * card's fold-out sheet, where the full text, actions, and thread live.
  */
 function FeedTicker({ text, actionsOpen, disabled, onOpenActions }: {
   text: string;
@@ -415,123 +414,6 @@ function FeedTicker({ text, actionsOpen, disabled, onOpenActions }: {
         <Icon name="more-2" className="size-5" />
       </Button>
     </div>
-  );
-}
-
-/**
- * The actions every card shares, gathered in one pull-up sheet so nothing
- * floats over the card itself (an embedded game owns its touches): feedback,
- * comments, a new caption, sound, links out, and the card's full text.
- */
-function FeedCardActionsSheet({
-  open, card, posts, downvoted, showSound, muted, fetcher, onClose, onLike, onDownvote,
-  onOpenComments, onNewPost, onRetryPosts, onToggleSound, onOpenActivity, onRefresh, onCreateCard, onOpenSession,
-}: {
-  open: boolean;
-  card: FeedCard | null;
-  posts: PostsState | undefined;
-  downvoted: boolean;
-  showSound: boolean;
-  muted: boolean;
-  fetcher: FeedFetcher;
-  onClose: () => void;
-  onLike: () => void;
-  onDownvote: () => void;
-  onOpenComments: () => void;
-  onNewPost: () => void;
-  onRetryPosts: () => void;
-  onToggleSound: () => void;
-  onOpenActivity: () => void;
-  onRefresh: () => void;
-  onCreateCard: () => void;
-  onOpenSession: () => void;
-}) {
-  const { t } = useI18n();
-  const action = 'flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-border/60 bg-muted/50 px-1 py-3 text-xs font-medium text-foreground no-underline hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground';
-  const previewHref = card && typeof card.preview?.url === 'string' && /^https?:\/\//.test(card.preview.url)
-    ? card.preview.url
-    : null;
-  const sessionHref = card?.sessionId ? feedSessionHref(card.sessionId) : null;
-  return (
-    <MobileOverlayPanel open={open && card !== null} title={t('feed.actions.title')} onClose={onClose}>
-      {card ? (
-        <div className="flex flex-col gap-4 px-2 py-3">
-          <div className="grid grid-cols-4 gap-2">
-            {card.formId && sessionHref ? (
-              <a href={sessionHref} onClick={onOpenSession} aria-label={t('feed.question.answer')} className={action}>
-                <Icon name="question" className="size-5" />
-                <span className="truncate">{t('feed.question.answer')}</span>
-              </a>
-            ) : null}
-            <button type="button" onClick={onLike} aria-label={t('feed.card.feedback.like')} aria-pressed={card.liked === true} className={action}>
-              <Icon name="heart" className="size-5" />
-              <span className="truncate">{t('feed.actions.like')}</span>
-            </button>
-            <button type="button" onClick={onDownvote} aria-label={t('feed.card.feedback.downvote')} aria-pressed={downvoted} className={action}>
-              <Icon name="thumb-down" className="size-5" />
-              <span className="truncate">{t('feed.actions.less')}</span>
-            </button>
-            <button type="button" onClick={onOpenComments} aria-label={t('feed.comments.open', { count: card.commentCount })} className={action}>
-              <Icon name="chat-3" className="size-5" />
-              <span className="truncate">{card.commentCount > 0 ? card.commentCount : t('feed.actions.comments')}</span>
-            </button>
-            {card.canPost ? (
-              <button type="button" onClick={onNewPost} aria-label={t('feed.update.refresh')} className={action}>
-                <Icon name="refresh" className="size-5" />
-                <span className="truncate">{t('feed.actions.newPost')}</span>
-              </button>
-            ) : null}
-            {showSound ? (
-              <button
-                type="button"
-                onClick={onToggleSound}
-                aria-label={t(muted ? 'feed.media.mute' : 'feed.media.unmute')}
-                aria-pressed={!muted}
-                className={action}
-              >
-                <Icon name={muted ? 'volume-mute' : 'volume-up'} className="size-5" />
-                <span className="truncate">{t('feed.actions.sound')}</span>
-              </button>
-            ) : null}
-            {previewHref ? (
-              <a href={previewHref} target="_blank" rel="noreferrer noopener" className={action}>
-                <Icon name="external-link" className="size-5" />
-                <span className="truncate">{t('feed.actions.preview')}</span>
-              </a>
-            ) : null}
-            {sessionHref ? (
-              <a href={sessionHref} onClick={onOpenSession} className={action}>
-                <Icon name="chat-1" className="size-5" />
-                <span className="truncate">{t('feed.actions.session')}</span>
-              </a>
-            ) : null}
-            <button type="button" onClick={onOpenActivity} aria-label={t('feed.activity.open')} className={action}>
-              <Icon name="pulse" className="size-5" />
-              <span className="truncate">{t('feed.actions.activity')}</span>
-            </button>
-            <button type="button" onClick={onRefresh} aria-label={t('feed.refresh')} className={action}>
-              <Icon name="refresh" className="size-5" />
-              <span className="truncate">{t('feed.refresh')}</span>
-            </button>
-            <button type="button" onClick={onCreateCard} aria-label={t('feed.create.open')} className={action}>
-              <Icon name="add" className="size-5" />
-              <span className="truncate">{t('feed.actions.newCard')}</span>
-            </button>
-          </div>
-          <div className="flex min-w-0 flex-col gap-3 break-words">
-            <PostsBlock
-              state={card.canPost ? posts : undefined}
-              onRetry={onRetryPosts}
-              lead={<CardIntro card={card} overlay={false} onOpenSession={onOpenSession} />}
-              overlay={false}
-            />
-            {card.selection ? (
-              <FeedSelectionFeedback cardId={card.id} selection={card.selection} fetcher={fetcher} overlay={false} />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </MobileOverlayPanel>
   );
 }
 
@@ -670,13 +552,12 @@ export function FeedApp({
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [updates, setUpdates] = React.useState<Record<string, PostsState>>({});
   const [media, setMedia] = React.useState<Record<string, string | null>>({});
-  const [commentsCard, setCommentsCard] = React.useState<FeedCard | null>(null);
   const [nextCursor, setNextCursor] = React.useState<string | null>(null);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [activityOpen, setActivityOpen] = React.useState(false);
-  const [actionsOpen, setActionsOpen] = React.useState(false);
+  const [sheetOpen, setSheetOpen] = React.useState(false);
   const [muted, setMuted] = React.useState(true);
   const [downvotedIds, setDownvotedIds] = React.useState<ReadonlySet<string>>(() => new Set());
   const [pendingCardId, setPendingCardId] = React.useState<string | null>(null);
@@ -1095,9 +976,9 @@ export function FeedApp({
           ) : null}
           <FeedTicker
             text={tickerText}
-            actionsOpen={actionsOpen}
+            actionsOpen={sheetOpen}
             disabled={!activeCard}
-            onOpenActions={() => setActionsOpen(true)}
+            onOpenActions={() => { if (activeCard) setSheetOpen(true); }}
           />
           {/* Opaque bar: interactive cards (e.g. an embedded game) take touch
               input, so swiping can't be relied on. The arrows page cards. */}
@@ -1119,10 +1000,10 @@ export function FeedApp({
                 variant="default"
                 size="icon"
                 aria-label={t('feed.chat.open')}
-                aria-pressed={commentsCard !== null && commentsCard.id === activeCard?.id}
+                aria-pressed={sheetOpen}
                 disabled={!activeCard}
                 className="size-14 rounded-full"
-                onClick={() => { if (activeCard) setCommentsCard(activeCard); }}
+                onClick={() => { if (activeCard) setSheetOpen(true); }}
               >
                 <Icon name="chat-3" className="size-7" />
               </Button>
@@ -1142,27 +1023,6 @@ export function FeedApp({
           </div>
         </div>
 
-        <FeedCardActionsSheet
-          open={actionsOpen}
-          card={activeCard}
-          posts={activeCard ? updates[activeCard.id] : undefined}
-          downvoted={activeCard ? downvotedIds.has(activeCard.id) : false}
-          showSound={activeHasSound}
-          muted={muted}
-          fetcher={fetcher}
-          onClose={() => setActionsOpen(false)}
-          onLike={() => { if (activeCard) likeCard(activeCard, activeCard.liked !== true); }}
-          onDownvote={() => { if (activeCard) downvoteCard(activeCard); }}
-          onOpenComments={() => { setActionsOpen(false); if (activeCard) setCommentsCard(activeCard); }}
-          onNewPost={() => { if (activeCard?.canPost) newPost(activeCard); }}
-          onRetryPosts={() => { if (activeCard?.canPost) retryUpdate(activeCard); }}
-          onToggleSound={() => setMuted((current) => !current)}
-          onOpenActivity={() => { setActionsOpen(false); setActivityOpen(true); }}
-          onRefresh={() => { setActionsOpen(false); void loadCards(); }}
-          onCreateCard={() => { setActionsOpen(false); setCreateOpen(true); }}
-          onOpenSession={() => { if (activeCard) openCard(activeCard); }}
-        />
-
         <FeedActivitySheet
           open={activityOpen}
           fetcher={fetcher}
@@ -1171,12 +1031,36 @@ export function FeedApp({
         />
 
         <FeedCommentsSheet
-          open={commentsCard !== null}
-          cardId={commentsCard?.id ?? ''}
-          card={commentsCard}
+          open={sheetOpen && activeCard !== null}
+          cardId={activeCard?.id ?? ''}
+          card={activeCard}
+          downvoted={activeCard ? downvotedIds.has(activeCard.id) : false}
+          showSound={activeHasSound}
+          muted={muted}
+          details={activeCard ? (
+            <>
+              <PostsBlock
+                state={activeCard.canPost ? updates[activeCard.id] : undefined}
+                onRetry={() => retryUpdate(activeCard)}
+                lead={<CardIntro card={activeCard} overlay={false} onOpenSession={() => openCard(activeCard)} />}
+                overlay={false}
+              />
+              {activeCard.selection ? (
+                <FeedSelectionFeedback cardId={activeCard.id} selection={activeCard.selection} fetcher={fetcher} overlay={false} />
+              ) : null}
+            </>
+          ) : null}
+          onLike={() => { if (activeCard) likeCard(activeCard, activeCard.liked !== true); }}
+          onDownvote={() => { if (activeCard) downvoteCard(activeCard); }}
+          onNewPost={() => { if (activeCard?.canPost) newPost(activeCard); }}
+          onToggleSound={() => setMuted((current) => !current)}
+          onOpenActivity={() => { setSheetOpen(false); setActivityOpen(true); }}
+          onRefresh={() => { setSheetOpen(false); void loadCards(); }}
+          onCreateCard={() => { setSheetOpen(false); setCreateOpen(true); }}
+          onOpenSession={() => { if (activeCard) openCard(activeCard); }}
           fetcher={fetcher}
           onCards={receiveCards}
-          onClose={() => setCommentsCard(null)}
+          onClose={() => setSheetOpen(false)}
         />
 
         <FeedCreateSheet
